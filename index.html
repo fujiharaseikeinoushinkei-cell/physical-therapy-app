@@ -63,6 +63,20 @@
   .empty{color:var(--muted);font-size:13px;padding:8px 2px}
   .demo-banner{background:#fff7e8;border:1px solid #ecd9ae;color:#7a5a12;border-radius:12px;
     padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:12px;text-align:center}
+
+  .mypage{background:linear-gradient(135deg,#eafaf3,#fff7e8);border:1px solid #cfe8dc;border-radius:20px;padding:18px 16px;margin-bottom:10px;box-shadow:0 2px 8px rgba(30,60,50,.07)}
+  .mypage h2{margin:0 0 2px;font-size:22px;font-weight:900}
+  .mypage .mp-sub{font-size:12px;color:var(--muted);margin-bottom:8px}
+  .banner{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);border-radius:16px;padding:14px 16px;margin-bottom:10px;border:1.5px solid;background:#fff}
+  .banner .bicon{font-size:30px;flex:none;width:44px;text-align:center}
+  .banner .bmain{flex:1;min-width:0}
+  .banner .btitle{font-size:20px;font-weight:900;line-height:1.25}
+  .banner .bsub{font-size:12px;color:#5b6b64;margin-top:2px}
+  .banner .bchev{color:#9db3a9;font-size:18px;flex:none}
+  .banner .bbadge{flex:none;border:1.5px solid #e2547a;color:#c93a63;border-radius:8px;font-size:10px;font-weight:800;line-height:1.45;padding:4px 7px;text-align:center}
+  .banner.aging{border-color:#f3b8c8;background:#fff7f9}
+  .banner.tore{border-color:#b7dfc2;background:#f6fdf7}
+  .banner.pt{border-color:#a9c8ee;background:#f5f9ff}
   @media (max-width:560px){ .title{font-size:20px} .stat b{font-size:22px} }
 </style>
 </head>
@@ -410,18 +424,35 @@ function render(){
   if (S.screen === "top"){
     h += `<div class="title">藤原整形脳神経リハビリクリニック<br><span>物理療法</span></div>
     <div class="sub">ご自分の来院・実施の記録を確認できます</div>
-    <div class="card">
-      <label>患者IDを入力して、自分の記録を見る</label>
+    <div class="mypage">
+      <h2>自分のページ</h2>
+      <div class="mp-sub">患者IDを入力して、自分の記録を見る</div>
+      <label>患者ID</label>
       <input type="text" id="pid" inputmode="numeric" placeholder="患者ID" value="${esc(S.pid)}">
       <label>PIN（設定されている方のみ）</label>
       <input type="password" id="pin" inputmode="numeric" placeholder="PIN" value="${esc(S.pin)}">
       <button class="btn" id="see">自分の記録を見る</button>
       <div class="msg">${esc(S.msg)}</div>
     </div>
-    <div class="row">
-      <a class="ghost" href="${esc(HOMEPAGE_URL)}" target="_blank" rel="noopener">ホームページ</a>
-      <a class="ghost" href="${esc(INSTAGRAM_URL)}" target="_blank" rel="noopener">Instagram</a>
+    <div class="row" style="margin-bottom:12px">
+      <a class="ghost" href="${esc(HOMEPAGE_URL)}" target="_blank" rel="noopener">🏠 ホームページ</a>
+      <a class="ghost" href="${esc(INSTAGRAM_URL)}" target="_blank" rel="noopener">📷 インスタ</a>
     </div>
+    <a class="banner aging" href="https://fujiharaseikeinoushinkei-cell.github.io/aging-lab/" target="_blank" rel="noopener">
+      <span class="bicon">🧬</span>
+      <span class="bmain"><span class="btitle">老化予防ラボ</span><div class="bsub">健康長寿と若々しさのニュースメディア</div></span>
+      <span class="bbadge">藤原整形脳神経<br>リハビリクリニック<br>理学療法士監修</span>
+    </a>
+    <a class="banner tore" href="https://fujiharaseikeinoushinkei-cell.github.io/tore-site/" target="_blank" rel="noopener">
+      <span class="bicon">🌱</span>
+      <span class="bmain"><span class="btitle">みんなの自主トレ</span><div class="bsub">〜毎日の小さな一歩、未来のあなたをつくる〜</div></span>
+      <span class="bchev">›</span>
+    </a>
+    <a class="banner pt" href="https://fujiharaseikeinoushinkei-cell.github.io/physical-therapy/" target="_blank" rel="noopener">
+      <span class="bicon">🩺</span>
+      <span class="bmain"><span class="btitle">当院の物理療法</span><div class="bsub">痛みをやわらげ、動きやすい体へ ― 8つの機器をご紹介</div></span>
+      <span class="bchev">›</span>
+    </a>
     <div class="foot" id="stafflink">藤原整形脳神経リハビリクリニック</div>`;
 
   } else if (S.screen === "patient"){
