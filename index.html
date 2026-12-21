@@ -164,7 +164,7 @@ function demoPatients(){
 let PATIENTS = DEMO ? demoPatients() : [];
 let S = {
   screen:"top",        // top / patient / pass / admin
-  pid:"", pin:"", me:null, msg:"", msgOk:false,
+  pid:"", pname:"", me:null, msg:"", msgOk:false,
   email:"", q:"", date:TODAY,
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
@@ -250,7 +250,9 @@ async function lookupPatient(){
   if (!no){ S.msg = "患者IDを数字で入力してください"; S.msgOk = false; render(); return; }
   if (DEMO){
     const p = PATIENTS.find(x => x.no === no);
-    if (!p){ S.msg = "その患者IDは見つかりませんでした（デモは90001〜90006）"; render(); return; }
+    const nm = String(S.pname || "").replace(/\s/g, "");
+    if (!p || (nm !== String(p.name).replace(/\s/g,"") && nm !== String(p.kana||"").replace(/\s/g,""))){
+      S.msg = "患者IDとお名前が合いませんでした"; render(); return; }
     const visits = S.log.filter(x => x.no === no)
       .map(x => ({ visit_date:x.date, items:x.raws }))
       .sort((a,b) => b.visit_date.localeCompare(a.visit_date));
@@ -259,12 +261,12 @@ async function lookupPatient(){
              visits };
     S.screen = "patient"; S.msg = ""; render(); return;
   }
-  const { data, error } = await sb.rpc("pt_get_patient_record",
-    { p_patient_no:no, p_pin:S.pin || null });
+  const { data, error } = await sb.rpc("pt_get_patient_record_by_name",
+    { p_patient_no:no, p_name:S.pname || "" });
   if (error){ S.msg = "読み込みに失敗しました。時間をおいて再度お試しください"; render(); return; }
   if (!data.ok){
-    S.msg = data.error === "pin_required"
-      ? "PINを入力してください" : "その患者IDは見つかりませんでした";
+    S.msg = data.error === "name_required"
+      ? "お名前を入力してください" : "患者IDとお名前が合いませんでした";
     render(); return;
   }
   S.me = data; S.screen = "patient"; S.msg = ""; render();
@@ -429,8 +431,8 @@ function render(){
       <div class="mp-sub">患者IDを入力して、自分の記録を見る</div>
       <label>患者ID</label>
       <input type="text" id="pid" inputmode="numeric" placeholder="患者ID" value="${esc(S.pid)}">
-      <label>PIN（設定されている方のみ）</label>
-      <input type="password" id="pin" inputmode="numeric" placeholder="PIN" value="${esc(S.pin)}">
+      <label>お名前（漢字またはカナ）</label>
+      <input type="text" id="pname" placeholder="例：藤原太郎" value="${esc(S.pname)}">
       <button class="btn" id="see">自分の記録を見る</button>
       <div class="msg">${esc(S.msg)}</div>
     </div>
@@ -587,7 +589,7 @@ function render(){
   const see = document.getElementById("see");
   if (see) see.onclick = () => {
     S.pid = document.getElementById("pid").value;
-    S.pin = document.getElementById("pin").value;
+    S.pname = document.getElementById("pname").value;
     lookupPatient();
   };
   const stafflink = document.getElementById("stafflink");
