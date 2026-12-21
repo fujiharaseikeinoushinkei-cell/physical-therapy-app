@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>藤原整形脳神経リハビリクリニック　物理療法</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f2f7f5; --card:#ffffff; --ink:#22332c; --muted:#6b7d75;
+    --accent:#1f8a70; --accent-dark:#166b56; --line:#dce7e1; --soft:#e9f3ef;
+    --stop:#8a9791; --warn:#b3541e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:860px;margin:0 auto;padding:16px 14px 40px}
+  .title{font-size:23px;font-weight:900;text-align:center;line-height:1.5;margin:22px 0 4px}
+  .title span{color:var(--accent)}
+  .sub{text-align:center;color:var(--muted);font-size:13px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 1px 5px rgba(30,60,50,.06)}
+  label{font-size:13px;font-weight:800;display:block;margin:10px 0 6px}
+  label:first-child{margin-top:0}
+  input[type=text],input[type=password],input[type=email],input[type=date],input[type=file]{
+    width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:16px;background:#fff;color:var(--ink)}
+  .btn{width:100%;padding:14px;border:none;border-radius:12px;background:var(--accent);color:#fff;
+    font-weight:900;font-size:16px;cursor:pointer;margin-top:12px}
+  .btn:active{background:var(--accent-dark)}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  .ghost{display:block;text-align:center;text-decoration:none;padding:13px;border:1px solid var(--line);
+    border-radius:12px;background:#fff;color:var(--ink);font-weight:800;font-size:15px;cursor:pointer}
+  .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:34px;padding:12px;cursor:pointer;user-select:none}
+  .msg{text-align:center;font-size:13px;color:var(--warn);min-height:18px;margin-top:9px;font-weight:700;white-space:pre-wrap}
+  .okmsg{color:var(--accent-dark)}
+  h3{font-size:17px;margin:4px 0 10px}
+  .sec{font-size:13px;font-weight:900;color:var(--accent-dark);margin:18px 2px 8px}
+  .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .smallbtn{padding:8px 12px;border:none;border-radius:9px;background:var(--accent);color:#fff;
+    font-weight:800;cursor:pointer;white-space:nowrap;margin:2px 0;font-size:13px}
+  .smallbtn.sub2{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+  .tblwrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+  th,td{border:1px solid var(--line);padding:7px;text-align:left;vertical-align:top}
+  th{background:var(--soft);white-space:nowrap}
+  .line{display:flex;gap:8px;align-items:center;background:var(--soft);border-radius:9px;
+    padding:8px 10px;margin:5px 0;font-size:14px}
+  .line.off{opacity:.5}
+  .line input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+  .tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:var(--stop);color:#fff;white-space:nowrap}
+  .tag.inj{background:#fff;color:var(--accent-dark);border:1px solid var(--accent)}
+  .stats{display:flex;gap:8px}
+  .stat{flex:1;text-align:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 4px}
+  .stat b{font-size:26px;display:block}
+  .stat span{font-size:11px;color:var(--muted)}
+  .freq{display:flex;flex-wrap:wrap;gap:6px}
+  .fchip{background:var(--soft);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .day{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    border-radius:9px;background:var(--soft);font-size:13px}
+  .day.visit{background:var(--accent);color:#fff;font-weight:800}
+  .day small{font-size:9px}
+  .note{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
+  .empty{color:var(--muted);font-size:13px;padding:8px 2px}
+  .demo-banner{background:#fff7e8;border:1px solid #ecd9ae;color:#7a5a12;border-radius:12px;
+    padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:12px;text-align:center}
+  @media (max-width:560px){ .title{font-size:20px} .stat b{font-size:22px} }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   設定（立ち上げ時にここだけ差し替える）
+   Supabase ダッシュボード → Settings → API の
+   Project URL と anon public キーを入れてください。
+   プレースホルダのままだとダミーデータのデモモードで動きます。
+   ============================================================ */
+const SUPABASE_URL = "https://hbsaqkcvuopcoalcfthx.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhic2Fxa2N2dW9wY29hbGNmdGh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4MzEwNDgsImV4cCI6MjA5NzQwNzA0OH0.2uNZl3XU5aRS9JTZBZV6908F3Z-uy-epAJPXTgrFta4";
+const HOMEPAGE_URL = "#";   // クリニックのホームページURL
+const INSTAGRAM_URL = "#";  // InstagramのURL
+
+const DEMO = SUPABASE_URL.includes("YOUR_") || SUPABASE_ANON_KEY.includes("YOUR_");
+const sb = DEMO ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const TODAY = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD（日本時間の端末想定）
+
+/* ---------- 略語 → 患者向け表示 ---------- */
+function parseLine(rawText){
+  const raw = String(rawText || "").trim();
+  const stopped = /OFF/i.test(raw);
+  let device = "その他", plain = raw;
+  let m;
+  if ((m = raw.match(/^HP頚\s*(\d+(?:\.\d+)?)\s*(?:kg|㎏)/i))) {
+    device = "HP・頸牽引"; plain = "ホットパック＋頸牽引 " + m[1] + "kg";
+  } else if ((m = raw.match(/^腰\s*(\d+(?:\.\d+)?)\s*(?:kg|㎏)/i))) {
+    device = "腰牽引"; plain = "腰部牽引 " + m[1] + "kg";
+  } else if ((m = raw.match(/^頚\s*(\d+(?:\.\d+)?)\s*(?:kg|㎏)/i))) {
+    device = "頸牽引"; plain = "頸部牽引 " + m[1] + "kg";
+  } else if ((m = raw.match(/^(KT|AT|SC|TK|PC|HP|WB)\s*(.*)$/))) {
+    device = m[1];
+    const names = {KT:"カイネタイザー", AT:"カイネタイザー", SC:"カイネタイザーNB",
+                   TK:"カイネタイザーNB", PC:"カイネタイザー（パルスモード）",
+                   HP:"ホットパック", WB:"ウォーターベッド"};
+    const rest = m[2].replace(/※.*$/, "").trim();
+    plain = names[device] + (rest ? "・" + rest : "");
+  } else if (/^(ﾋﾞｻﾙﾓ|ビサルモ)/.test(raw)) {
+    device = "ビサルモ";
+    plain = "ビサルモ" + raw.replace(/^(ﾋﾞｻﾙﾓ|ビサルモ)/, "").replace(/※.*$/, "").trim().replace(/^/, "・");
+    if (plain.endsWith("・")) plain = "ビサルモ";
+  } else if (/^アクセラス/.test(raw)) {
+    device = "アクセラス";
+    const rest = raw.replace(/^アクセラス/, "").replace(/※.*$/, "").trim();
+    plain = "アクセラス" + (rest ? "・" + rest : "");
+  }
+  return { raw, device, plain, stopped };
+}
+
+/* 氏名+カナ連結（物療シートF列）を分ける。末尾のカタカナ列をカナとみなす */
+function splitNameKana(s){
+  const t = String(s || "").trim();
+  const m = t.match(/^(.*?)([ァ-ヶｦ-ﾟー]+)$/);
+  if (m && m[1]) return { name: m[1].trim(), kana: m[2].trim() };
+  return { name: t, kana: "" };
+}
+
+function esc(s){
+  return String(s ?? "").replace(/[&<>"]/g, c =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+}
+
+/* ---------- デモ用ダミーデータ（実在の患者ではありません） ---------- */
+function demoPatients(){
+  const src = [
+    [90001,"サンプル 太郎","サンプルタロウ","エル２０",["KT右肩","AT両膝 ※上記より2ヶ所","SC左肘"]],
+    [90002,"サンプル 花子","サンプルハナコ","",["PC頚〜肩","HP頚8kg","KT腰 ※OFF"]],
+    [90003,"サンプル 一郎","サンプルイチロウ","ﾃﾘﾎﾞﾝ",["腰20kg","WB3"]],
+    [90004,"サンプル 幸子","サンプルサチコ","",["TK右肘","HP右股関節","アクセラス左足関節"]],
+    [90005,"サンプル 健","サンプルケン","プラリア",["KT頚","ﾋﾞｻﾙﾓ左手","WB2 ※OFF"]],
+    [90006,"サンプル 恵","サンプルメグミ","",["SC右足関節","AT腰"]]
+  ];
+  return src.map(([no,name,kana,inj,lines]) => ({
+    key:String(no), no, name, kana, injection:inj,
+    items: lines.map((raw,i)=>({ id:no+"-"+i, ...parseLine(raw) }))
+  }));
+}
+
+/* ---------- 状態 ---------- */
+let PATIENTS = DEMO ? demoPatients() : [];
+let S = {
+  screen:"top",        // top / patient / pass / admin
+  pid:"", pin:"", me:null, msg:"", msgOk:false,
+  email:"", q:"", date:TODAY,
+  visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
+  sel:{},              // patientKey -> [itemId,...] 今日実施する機械
+  log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
+  importMsg:""
+};
+if (DEMO){
+  try{
+    const saved = JSON.parse(localStorage.getItem("pt-demo-v1") || "null");
+    if (saved){ S.visits = saved.visits || {}; S.sel = saved.sel || {}; S.log = saved.log || []; }
+    else {
+      S.visits = { "90003":{status:"planned",items:[]}, "90004":{status:"active",items:[]} };
+      S.sel = { "90004":["90004-0","90004-1"] };
+      const d = new Date(); const iso = n => { const x=new Date(d); x.setDate(x.getDate()-n); return x.toLocaleDateString("sv-SE"); };
+      S.log = [
+        {date:iso(2), no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
+        {date:iso(2), no:90002, dev:["PC","HP・頸牽引"], raws:["PC頚〜肩","HP頚8kg"]},
+        {date:iso(1), no:90001, dev:["KT","SC"], raws:["KT右肩","SC左肘"]},
+        {date:iso(1), no:90005, dev:["KT","ビサルモ"], raws:["KT頚","ﾋﾞｻﾙﾓ左手"]}
+      ];
+    }
+  }catch(e){ /* localStorageが使えない環境では初期状態のまま */ }
+}
+function saveDemo(){
+  if (!DEMO) return;
+  try{ localStorage.setItem("pt-demo-v1", JSON.stringify({visits:S.visits, sel:S.sel, log:S.log})); }catch(e){}
+}
+function byKey(key){ return PATIENTS.find(p => p.key === String(key)); }
+
+/* ============================================================
+   Supabase 読み込み（管理画面）
+   ============================================================ */
+async function fetchAll(table, columns, orderCol){
+  const rows = []; const page = 1000;
+  for (let from = 0; ; from += page){
+    let query = sb.from(table).select(columns).range(from, from + page - 1);
+    if (orderCol) query = query.order(orderCol);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < page) break;
+  }
+  return rows;
+}
+async function loadPatients(){
+  const patients = await fetchAll("pt_patients", "id,patient_no,name,kana,injection", "patient_no");
+  const items = await fetchAll("pt_prescription_items",
+    "id,patient_id,sort_order,raw_text,device_code,plain_name,is_stopped", "sort_order");
+  const byPatient = {};
+  items.forEach(i => { (byPatient[i.patient_id] ||= []).push({
+    id:i.id, raw:i.raw_text, device:i.device_code, plain:i.plain_name, stopped:i.is_stopped }); });
+  PATIENTS = patients.map(p => ({
+    key:p.id, no:p.patient_no, name:p.name, kana:p.kana, injection:p.injection,
+    items: byPatient[p.id] || []
+  }));
+}
+async function loadVisits(date){
+  if (DEMO) return; // デモは当日分のみメモリ保持（過去日はlogから集計）
+  const { data:visits, error } = await sb.from("pt_visits")
+    .select("id,patient_id,status").eq("visit_date", date);
+  if (error) throw error;
+  const ids = visits.map(v => v.id);
+  let items = [];
+  if (ids.length){
+    const res = await sb.from("pt_visit_items")
+      .select("visit_id,device_code,raw_text").in("visit_id", ids);
+    if (res.error) throw res.error;
+    items = res.data;
+  }
+  S.visits = {};
+  visits.forEach(v => {
+    S.visits[v.patient_id] = { id:v.id, status:v.status,
+      items: items.filter(i => i.visit_id === v.id)
+                  .map(i => ({ device:i.device_code, raw:i.raw_text })) };
+  });
+}
+
+/* ============================================================
+   患者画面
+   ============================================================ */
+async function lookupPatient(){
+  const no = parseInt(S.pid, 10);
+  if (!no){ S.msg = "患者IDを数字で入力してください"; S.msgOk = false; render(); return; }
+  if (DEMO){
+    const p = PATIENTS.find(x => x.no === no);
+    if (!p){ S.msg = "その患者IDは見つかりませんでした（デモは90001〜90006）"; render(); return; }
+    const visits = S.log.filter(x => x.no === no)
+      .map(x => ({ visit_date:x.date, items:x.raws }))
+      .sort((a,b) => b.visit_date.localeCompare(a.visit_date));
+    S.me = { patient:{ patient_no:p.no, name:p.name },
+             menu: p.items.filter(i => !i.stopped).map(i => ({ plain_name:i.plain })),
+             visits };
+    S.screen = "patient"; S.msg = ""; render(); return;
+  }
+  const { data, error } = await sb.rpc("pt_get_patient_record",
+    { p_patient_no:no, p_pin:S.pin || null });
+  if (error){ S.msg = "読み込みに失敗しました。時間をおいて再度お試しください"; render(); return; }
+  if (!data.ok){
+    S.msg = data.error === "pin_required"
+      ? "PINを入力してください" : "その患者IDは見つかりませんでした";
+    render(); return;
+  }
+  S.me = data; S.screen = "patient"; S.msg = ""; render();
+}
+
+/* ============================================================
+   管理画面の操作
+   ============================================================ */
+async function movePatient(key, status){
+  if (DEMO){
+    if (status) S.visits[key] = { status, items:(S.visits[key]||{}).items || [] };
+    else delete S.visits[key];
+    saveDemo(); render(); return;
+  }
+  try{
+    if (!status){
+      const v = S.visits[key];
+      if (v && v.id) await sb.from("pt_visits").delete().eq("id", v.id);
+    } else {
+      const { error } = await sb.from("pt_visits")
+        .upsert({ patient_id:key, visit_date:S.date, status },
+                { onConflict:"patient_id,visit_date" });
+      if (error) throw error;
+    }
+    await loadVisits(S.date);
+  }catch(e){ S.msg = "保存に失敗しました: " + e.message; }
+  render();
+}
+
+async function finishPatient(key){
+  const p = byKey(key);
+  const chosen = p.items.filter(i => (S.sel[key] || []).includes(i.id) && !i.stopped);
+  if (DEMO){
+    S.log = S.log.filter(x => !(x.date === S.date && x.no === p.no));
+    S.log.push({ date:S.date, no:p.no,
+                 dev:chosen.map(i => i.device), raws:chosen.map(i => i.raw) });
+    S.visits[key] = { status:"done", items:chosen.map(i => ({device:i.device, raw:i.raw})) };
+    saveDemo(); render(); return;
+  }
+  try{
+    let visit = S.visits[key];
+    if (!visit || !visit.id){
+      const { data, error } = await sb.from("pt_visits")
+        .upsert({ patient_id:key, visit_date:S.date, status:"active" },
+                { onConflict:"patient_id,visit_date" }).select().single();
+      if (error) throw error;
+      visit = { id:data.id, status:"active", items:[] };
+    }
+    await sb.from("pt_visit_items").delete().eq("visit_id", visit.id);
+    if (chosen.length){
+      const { error } = await sb.from("pt_visit_items").insert(chosen.map(i => ({
+        visit_id:visit.id, prescription_item_id:i.id,
+        device_code:i.device, raw_text:i.raw })));
+      if (error) throw error;
+    }
+    const { error } = await sb.from("pt_visits")
+      .update({ status:"done" }).eq("id", visit.id);
+    if (error) throw error;
+    await loadVisits(S.date);
+  }catch(e){ S.msg = "保存に失敗しました: " + e.message; }
+  render();
+}
+
+/* ============================================================
+   Excel取り込み（管理画面・ブラウザ上で実行。実データはGitHubに置かない）
+   物療シート: D=NO. / E=チェック / F=氏名+カナ / G=注射 / H=処方（複数行）
+   ============================================================ */
+async function importExcel(file){
+  S.importMsg = "読み込み中…"; render();
+  try{
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type:"array" });
+    const ws = wb.Sheets["物療"] || wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header:1, raw:true });
+    const parsed = []; const seen = new Set(); let dup = 0;
+    for (let r = 3; r < rows.length; r++){           // 4行目からデータ
+      const row = rows[r] || [];
+      const no = parseInt(row[3], 10);               // D列
+      if (!no) continue;
+      if (seen.has(no)){ dup++; continue; }          // ID重複は取り込まず件数だけ報告
+      seen.add(no);
+      const { name, kana } = splitNameKana(row[5]);  // F列
+      const injection = String(row[6] || "").trim(); // G列
+      const lines = String(row[7] || "").split(/\r?\n/) // H列
+        .map(s => s.trim()).filter(Boolean);
+      parsed.push({ no, name, kana, injection,
+                    items: lines.map(raw => parseLine(raw)) });
+    }
+    if (DEMO){
+      PATIENTS = parsed.map(p => ({ key:String(p.no), no:p.no, name:p.name, kana:p.kana,
+        injection:p.injection,
+        items:p.items.map((it,i)=>({ id:p.no+"-"+i, ...it })) }));
+      S.importMsg = `デモ画面に ${parsed.length} 名分を表示しました（保存はされません）。ID重複のため除外: ${dup} 件`;
+      render(); return;
+    }
+    // 患者をupsert（patient_noで照合）
+    for (let i = 0; i < parsed.length; i += 500){
+      const chunk = parsed.slice(i, i + 500).map(p => ({
+        patient_no:p.no, name:p.name, kana:p.kana, injection:p.injection }));
+      const { error } = await sb.from("pt_patients")
+        .upsert(chunk, { onConflict:"patient_no" });
+      if (error) throw error;
+    }
+    await loadPatients();
+    const idByNo = {}; PATIENTS.forEach(p => idByNo[p.no] = p.key);
+    // 処方は入れ替え（古い処方を消してから入れ直す）
+    const allIds = parsed.map(p => idByNo[p.no]).filter(Boolean);
+    for (let i = 0; i < allIds.length; i += 200){
+      const { error } = await sb.from("pt_prescription_items")
+        .delete().in("patient_id", allIds.slice(i, i + 200));
+      if (error) throw error;
+    }
+    const itemRows = [];
+    parsed.forEach(p => p.items.forEach((it, idx) => itemRows.push({
+      patient_id:idByNo[p.no], sort_order:idx, raw_text:it.raw,
+      device_code:it.device, plain_name:it.plain, is_stopped:it.stopped })));
+    for (let i = 0; i < itemRows.length; i += 1000){
+      const { error } = await sb.from("pt_prescription_items")
+        .insert(itemRows.slice(i, i + 1000));
+      if (error) throw error;
+    }
+    await loadPatients();
+    S.importMsg = `取り込み完了: ${parsed.length} 名 / 処方 ${itemRows.length} 行。ID重複のため除外: ${dup} 件`;
+  }catch(e){
+    S.importMsg = "取り込みに失敗しました: " + e.message;
+  }
+  render();
+}
+
+/* ============================================================
+   描画
+   ============================================================ */
+function dayStats(){
+  // 選択日の実施者数と機器使用頻度
+  let entries = [];
+  if (DEMO){
+    entries = S.log.filter(x => x.date === S.date)
+      .map(x => ({ dev:x.dev }));
+    if (S.date === TODAY){
+      // 当日終了分はlogにも入っているため二重に数えない
+    }
+  } else {
+    entries = Object.values(S.visits)
+      .filter(v => v.status === "done")
+      .map(v => ({ dev:(v.items || []).map(i => i.device) }));
+  }
+  const freq = {};
+  entries.forEach(e => e.dev.forEach(d => freq[d] = (freq[d] || 0) + 1));
+  return { people:entries.length,
+           total:entries.reduce((a,e) => a + e.dev.length, 0), freq };
+}
+
+function render(){
+  const app = document.getElementById("app");
+  let h = DEMO ? `<div class="demo-banner">デモモード（ダミーデータ）です。Supabase設定を入れると本番データで動きます</div>` : "";
+
+  if (S.screen === "top"){
+    h += `<div class="title">藤原整形脳神経リハビリクリニック<br><span>物理療法</span></div>
+    <div class="sub">ご自分の来院・実施の記録を確認できます</div>
+    <div class="card">
+      <label>患者IDを入力して、自分の記録を見る</label>
+      <input type="text" id="pid" inputmode="numeric" placeholder="患者ID" value="${esc(S.pid)}">
+      <label>PIN（設定されている方のみ）</label>
+      <input type="password" id="pin" inputmode="numeric" placeholder="PIN" value="${esc(S.pin)}">
+      <button class="btn" id="see">自分の記録を見る</button>
+      <div class="msg">${esc(S.msg)}</div>
+    </div>
+    <div class="row">
+      <a class="ghost" href="${esc(HOMEPAGE_URL)}" target="_blank" rel="noopener">ホームページ</a>
+      <a class="ghost" href="${esc(INSTAGRAM_URL)}" target="_blank" rel="noopener">Instagram</a>
+    </div>
+    <div class="foot" id="stafflink">藤原整形脳神経リハビリクリニック</div>`;
+
+  } else if (S.screen === "patient"){
+    const me = S.me;
+    const now = new Date();
+    const y = now.getFullYear(), mo = now.getMonth();
+    const daysInMonth = new Date(y, mo + 1, 0).getDate();
+    const visitDays = new Set((me.visits || [])
+      .map(v => String(v.visit_date))
+      .filter(d => d.startsWith(`${y}-${String(mo+1).padStart(2,"0")}`))
+      .map(d => parseInt(d.slice(8,10), 10)));
+    let cal = "";
+    for (let d = 1; d <= daysInMonth; d++)
+      cal += `<div class="day ${visitDays.has(d) ? "visit" : ""}">${d}${visitDays.has(d) ? "<small>来院</small>" : ""}</div>`;
+    const menu = (me.menu || []).map(m =>
+      `<div class="line">${esc(m.plain_name)}</div>`).join("")
+      || `<div class="empty">登録されている治療メニューはありません</div>`;
+    const hist = (me.visits || []).slice(0, 30).map(v =>
+      `<div class="line">${esc(v.visit_date)}　${esc((v.items || []).join("・"))}</div>`).join("")
+      || `<div class="empty">実施記録はまだありません</div>`;
+    h += `<div class="head"><h3>${esc(me.patient.name)} さんの記録</h3>
+      <button class="smallbtn sub2" data-go="top">トップへ</button></div>
+    <div class="stats">
+      <div class="stat"><b>${visitDays.size}回</b><span>今月の来院</span></div>
+      <div class="stat"><b>${(me.visits || []).length}回</b><span>累計来院</span></div>
+    </div>
+    <div class="sec">${mo + 1}月の来院カレンダー</div><div class="cal">${cal}</div>
+    <div class="sec">あなたの治療メニュー</div><div class="card">${menu}</div>
+    <div class="sec">実施した記録</div><div class="card">${hist}</div>`;
+
+  } else if (S.screen === "pass"){
+    h += `<div class="title">スタッフ画面</div>
+    <div class="sub">${DEMO ? "デモモード：パスワードは 1234 です" : "スタッフ用メールアドレスとパスワードでログインしてください"}</div>
+    <div class="card">
+      ${DEMO ? "" : `<label>メールアドレス</label>
+      <input type="email" id="email" autocomplete="username" value="${esc(S.email)}">`}
+      <label>パスワード</label>
+      <input type="password" id="pw" autocomplete="current-password" placeholder="••••••••">
+      <button class="btn" id="login">管理画面へ</button>
+      <div class="msg">${esc(S.msg)}</div>
+    </div>
+    <button class="ghost" data-go="top" style="width:100%">トップへ戻る</button>`;
+
+  } else { // admin
+    const q = S.q.trim();
+    const match = PATIENTS.filter(p =>
+      !q || String(p.no).includes(q) || p.name.includes(q) || p.kana.includes(q));
+    const shown = match.slice(0, 100);
+    const rows = shown.map(p => {
+      const st = (S.visits[p.key] || {}).status;
+      return `<tr><td>${p.no}</td>
+        <td><b>${esc(p.name)}</b><br><span style="color:var(--muted)">${esc(p.kana)}</span></td>
+        <td>${p.injection ? `<span class="tag inj">注射</span> ${esc(p.injection)}` : "—"}</td>
+        <td>${p.items.map(i =>
+          `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
+        <td>${st
+          ? `<span class="tag">${{planned:"介入予定",active:"介入中",done:"終了"}[st]}</span>`
+          : `<button class="smallbtn" data-move="${esc(p.key)}:planned">介入予定</button><br>
+             <button class="smallbtn sub2" data-move="${esc(p.key)}:active">介入中</button>`}</td></tr>`;
+    }).join("");
+
+    const area = (status, title) => {
+      const list = PATIENTS.filter(p => (S.visits[p.key] || {}).status === status);
+      let inner = `<div class="sec">${title}（${list.length}名）</div>`;
+      if (!list.length) return inner + `<div class="card"><div class="empty">まだいません</div></div>`;
+      return inner + list.map(p => {
+        let body = `<div class="head"><b>${esc(p.name)}</b>
+          <span class="note">NO. ${p.no}${p.injection ? "　注射：" + esc(p.injection) : ""}</span></div>`;
+        if (status === "active"){
+          body += `<div class="note">本人に確認して、今日実施する機械だけにチェックしてください（処方すべてを行うわけではありません）</div>` +
+            p.items.map(i => `<label class="line ${i.stopped ? "off" : ""}" style="font-weight:400;margin:5px 0">
+              <input type="checkbox" data-sel="${esc(p.key)}:${esc(i.id)}"
+                ${(S.sel[p.key] || []).includes(i.id) ? "checked" : ""} ${i.stopped ? "disabled" : ""}>
+              <span>${esc(i.raw)}</span>${i.stopped ? '<span class="tag">中止中</span>' : ""}</label>`).join("") +
+            `<button class="btn" data-finish="${esc(p.key)}">終了</button>`;
+        } else if (status === "planned"){
+          body += p.items.map(i =>
+            `<div class="line ${i.stopped ? "off" : ""}">${esc(i.raw)}${i.stopped ? '<span class="tag">中止中</span>' : ""}</div>`).join("") +
+            `<div class="row" style="margin-top:8px">
+               <button class="ghost" data-move="${esc(p.key)}:active">介入中へ</button>
+               <button class="ghost" data-move="${esc(p.key)}:">戻す</button></div>`;
+        } else {
+          const items = (S.visits[p.key] || {}).items || [];
+          const demoLog = DEMO ? S.log.filter(x => x.date === S.date && x.no === p.no).pop() : null;
+          const raws = items.length ? items.map(i => i.raw) : (demoLog ? demoLog.raws : []);
+          body += `<div class="line">実施：${esc(raws.join("・") || "—")}</div>`;
+        }
+        return `<div class="card">${body}</div>`;
+      }).join("");
+    };
+
+    const st = dayStats();
+    const freqHtml = Object.entries(st.freq).sort((a,b) => b[1] - a[1])
+      .map(([d,n]) => `<span class="fchip">${esc(d)} ${n}回</span>`).join("")
+      || `<span class="empty">この日の実績はありません</span>`;
+
+    h += `<div class="head"><h3>スタッフ管理画面</h3>
+      <button class="smallbtn sub2" data-go="top">トップへ</button></div>
+    <div class="msg ${S.msgOk ? "okmsg" : ""}">${esc(S.msg)}</div>
+    <div class="card">
+      <label>日付を選んで実績を見る</label>
+      <input type="date" id="date" value="${esc(S.date)}">
+      <div class="stats" style="margin-top:10px">
+        <div class="stat"><b>${st.people}名</b><span>この日の実施者数</span></div>
+        <div class="stat"><b>${st.total}件</b><span>実施した機械の合計</span></div>
+      </div>
+      <div class="sec">物療機器の使用頻度</div><div class="freq">${freqHtml}</div>
+    </div>
+    <div class="card">
+      <label>患者検索（ID・氏名・カナ）</label>
+      <input type="text" id="q" placeholder="検索" value="${esc(S.q)}">
+      <div class="note">${match.length}名が該当${match.length > shown.length ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
+      <div class="tblwrap" style="margin-top:8px"><table>
+        <tr><th>NO.</th><th>氏名</th><th>注射</th><th>処方内容</th><th>操作</th></tr>${rows}
+      </table></div>
+    </div>
+    ${area("planned", "介入予定者")}
+    ${area("active", "介入中")}
+    ${area("done", "終了（選択日）")}
+    <div class="card">
+      <label>Excel取り込み（予約表.xlsx の「物療」シート）</label>
+      <input type="file" id="xlsx" accept=".xlsx,.xls">
+      <div class="note">ブラウザ上で読み込んで保存先へ登録します。実データ入りのファイルをGitHubに置く必要はありません。
+      取り込むと処方はExcelの内容で入れ替わります。IDが重複している行は取り込まず、件数だけお知らせします。</div>
+      <div class="msg okmsg">${esc(S.importMsg)}</div>
+    </div>`;
+  }
+
+  app.innerHTML = h;
+
+  /* イベント */
+  const see = document.getElementById("see");
+  if (see) see.onclick = () => {
+    S.pid = document.getElementById("pid").value;
+    S.pin = document.getElementById("pin").value;
+    lookupPatient();
+  };
+  const stafflink = document.getElementById("stafflink");
+  if (stafflink) stafflink.onclick = () => { S.screen = "pass"; S.msg = ""; render(); };
+  app.querySelectorAll("[data-go]").forEach(b =>
+    b.onclick = () => { S.screen = b.dataset.go; S.msg = ""; render(); });
+
+  const login = document.getElementById("login");
+  if (login) login.onclick = async () => {
+    const pw = document.getElementById("pw").value;
+    if (DEMO){
+      if (pw === "1234"){ S.screen = "admin"; S.msg = ""; }
+      else S.msg = "パスワードが違います（デモは1234）";
+      render(); return;
+    }
+    S.email = document.getElementById("email").value.trim();
+    const { error } = await sb.auth.signInWithPassword({ email:S.email, password:pw });
+    if (error){ S.msg = "ログインできませんでした。メールアドレスとパスワードを確認してください"; render(); return; }
+    try{
+      await loadPatients();
+      await loadVisits(S.date);
+      S.screen = "admin"; S.msg = "";
+    }catch(e){ S.msg = "データの読み込みに失敗しました: " + e.message; }
+    render();
+  };
+
+  const q = document.getElementById("q");
+  if (q) q.oninput = () => {
+    S.q = q.value; render();
+    const n = document.getElementById("q");
+    n.focus(); n.setSelectionRange(n.value.length, n.value.length);
+  };
+  const dt = document.getElementById("date");
+  if (dt) dt.onchange = async () => {
+    S.date = dt.value;
+    if (!DEMO){ try{ await loadVisits(S.date); }catch(e){ S.msg = e.message; } }
+    render();
+  };
+  app.querySelectorAll("[data-move]").forEach(b => b.onclick = () => {
+    const idx = b.dataset.move.lastIndexOf(":");
+    movePatient(b.dataset.move.slice(0, idx), b.dataset.move.slice(idx + 1));
+  });
+  app.querySelectorAll("[data-sel]").forEach(c => c.onchange = () => {
+    const idx = c.dataset.sel.indexOf(":");
+    const key = c.dataset.sel.slice(0, idx), itemId = c.dataset.sel.slice(idx + 1);
+    S.sel[key] = S.sel[key] || [];
+    S.sel[key] = c.checked ? [...S.sel[key], itemId]
+                           : S.sel[key].filter(x => x !== itemId);
+    saveDemo();
+  });
+  app.querySelectorAll("[data-finish]").forEach(b =>
+    b.onclick = () => finishPatient(b.dataset.finish));
+  const xlsx = document.getElementById("xlsx");
+  if (xlsx) xlsx.onchange = () => { if (xlsx.files[0]) importExcel(xlsx.files[0]); };
+}
+
+render();
+</script>
+</body>
+</html>
