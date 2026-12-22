@@ -78,6 +78,15 @@
   .banner.tore{border-color:#b7dfc2;background:#f6fdf7}
   .banner.pt{border-color:#a9c8ee;background:#f5f9ff}
   @media (max-width:560px){ .title{font-size:20px} .stat b{font-size:22px} }
+
+.hero{background:linear-gradient(180deg,#7ea3cc,#6f97c4);color:#fff;border-radius:18px;padding:22px 16px 20px;margin-bottom:16px;text-align:center}
+.hero-main{display:flex;align-items:center;justify-content:center;gap:14px}
+.hero-logo{width:84px;height:84px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.hero-logo img{width:62px;height:auto}
+.hero-name{font-size:24px;font-weight:700;line-height:1.35;text-align:left;letter-spacing:.02em}
+.hero-en{font-size:13px;font-weight:400;margin-top:4px;letter-spacing:.06em}
+.hero-msg{margin-top:18px;font-size:18px;font-weight:600;letter-spacing:.04em}
+@media(max-width:420px){.hero-logo{width:68px;height:68px}.hero-logo img{width:50px}.hero-name{font-size:20px}.hero-msg{font-size:16px}}
 </style>
 </head>
 <body>
@@ -424,8 +433,15 @@ function render(){
   let h = DEMO ? `<div class="demo-banner">デモモード（ダミーデータ）です。Supabase設定を入れると本番データで動きます</div>` : "";
 
   if (S.screen === "top"){
-    h += `<div class="title">藤原整形脳神経リハビリクリニック<br><span>物理療法</span></div>
-    <div class="sub">ご自分の来院・実施の記録を確認できます</div>
+    h += `<div class="hero">
+      <div class="hero-main">
+        <div class="hero-logo"><img src="data:image/png;base64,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" alt="ロゴ"></div>
+        <div class="hero-name">藤原整形脳神経<br>リハビリクリニック
+          <div class="hero-en">— 〜 physical therapy 〜 —</div>
+        </div>
+      </div>
+      <div class="hero-msg">毎日少しずつ体にいい習慣を</div>
+    </div>
     <div class="mypage">
       <h2>自分のページ</h2>
       <div class="mp-sub">患者IDを入力して、自分の記録を見る</div>
