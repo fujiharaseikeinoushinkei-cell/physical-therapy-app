@@ -146,6 +146,14 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .cand-box{max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:11px;padding:8px;background:#fff}
   .free-row{display:flex;gap:8px}.free-row input{flex:1;min-width:0}
   .free-row button{flex:none}
+
+  .link-row{display:flex;flex-wrap:nowrap;gap:8px;margin-bottom:12px}
+  .link-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;
+    background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 2px;
+    text-decoration:none;color:var(--ink);font-weight:800;font-size:12px;white-space:nowrap}
+  .link-icon{font-size:26px;line-height:1}
+  .link-icon .insta-logo{width:26px;height:26px;vertical-align:0}
+  @media(max-width:420px){.link-item{font-size:11px;padding:10px 1px}.link-icon{font-size:23px}}
 </style>
 </head>
 <body>
@@ -626,20 +634,12 @@ function render(){
         <span class="pt-cta">くわしく見る ›</span>
       </div>
     </a>
-    <div class="row" style="margin-bottom:12px">
-      <a class="ghost" href="${esc(HOMEPAGE_URL)}" target="_blank" rel="noopener">🏠 ホームページ</a>
-      <a class="ghost" href="${esc(INSTAGRAM_URL)}" target="_blank" rel="noopener"><svg class="insta-logo" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".5" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="1" y="1" width="22" height="22" rx="6" fill="url(#igg)"/><circle cx="12" cy="12" r="4.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.4" cy="6.6" r="1.4" fill="#fff"/></svg> インスタ</a>
+    <div class="link-row">
+      <a class="link-item" href="${esc(HOMEPAGE_URL)}" target="_blank" rel="noopener"><span class="link-icon">🏠</span><span>ホームページ</span></a>
+      <a class="link-item" href="${esc(INSTAGRAM_URL)}" target="_blank" rel="noopener"><span class="link-icon"><svg class="insta-logo" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".5" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="1" y="1" width="22" height="22" rx="6" fill="url(#igg)"/><circle cx="12" cy="12" r="4.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.4" cy="6.6" r="1.4" fill="#fff"/></svg></span><span>インスタ</span></a>
+      <a class="link-item" href="https://fujiharaseikeinoushinkei-cell.github.io/aging-lab/" target="_blank" rel="noopener"><span class="link-icon">🧬</span><span>老化予防ラボ</span></a>
+      <a class="link-item" href="https://fujiharaseikeinoushinkei-cell.github.io/tore-site/" target="_blank" rel="noopener"><span class="link-icon">🌱</span><span>みんなの自主トレ</span></a>
     </div>
-    <a class="banner aging" href="https://fujiharaseikeinoushinkei-cell.github.io/aging-lab/" target="_blank" rel="noopener">
-      <span class="bicon">🧬</span>
-      <span class="bmain"><span class="btitle">老化予防ラボ</span><div class="bsub">健康長寿と若々しさのニュースメディア</div></span>
-      <span class="bbadge">藤原整形脳神経<br>リハビリクリニック<br>理学療法士監修</span>
-    </a>
-    <a class="banner tore" href="https://fujiharaseikeinoushinkei-cell.github.io/tore-site/" target="_blank" rel="noopener">
-      <span class="bicon">🌱</span>
-      <span class="bmain"><span class="btitle">みんなの自主トレ</span><div class="bsub">〜毎日の小さな一歩、未来のあなたをつくる〜</div></span>
-      <span class="bchev">›</span>
-    </a>
     <div class="foot" id="stafflink">藤原整形脳神経リハビリクリニック</div>`;
 
   } else if (S.screen === "patient"){
