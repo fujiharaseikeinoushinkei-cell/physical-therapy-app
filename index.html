@@ -161,6 +161,27 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .link-icon{font-size:26px;line-height:1}
   .link-icon .insta-logo{width:26px;height:26px;vertical-align:0}
   @media(max-width:420px){.link-item{font-size:11px;padding:10px 1px}.link-icon{font-size:23px}}
+
+  /* 患者マイページ：スタンプ表と治療メニュー */
+  .stamps{display:flex;flex-wrap:wrap;gap:10px 8px}
+  .stamp{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;
+    border:none;cursor:pointer;padding:2px;font-family:inherit;color:var(--ink)}
+  .stamp-mark{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;background:var(--accent);color:#fff;font-size:22px;font-weight:900;
+    border:2px dashed rgba(255,255,255,.75);outline:2px solid var(--accent)}
+  .stamp.on .stamp-mark{background:var(--accent-dark);outline-color:var(--accent-dark);
+    transform:scale(1.08)}
+  .stamp-date{font-size:12px;font-weight:800;color:var(--muted)}
+  .stamp.on .stamp-date{color:var(--accent-dark)}
+  .stamp-detail{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  .menu-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .menu-col-title{font-size:13px;font-weight:900;color:var(--accent-dark);margin-bottom:6px}
+  .effect{background:var(--soft);border-radius:9px;padding:8px 10px;margin:5px 0}
+  .effect b{font-size:14px}
+  .effect p{margin:3px 0 0;font-size:13px;line-height:1.6;color:#3c4f47}
+  .menu-more{display:flex;justify-content:flex-end;margin-top:10px}
+  .menu-more .pt-cta{margin-top:0;text-decoration:none}
+  @media(max-width:420px){.menu-cols{gap:9px}.stamp-mark{width:42px;height:42px}}
 </style>
 </head>
 <body>
@@ -254,7 +275,7 @@ let S = {
   pid:"", pname:"", me:null, msg:"", msgOk:false,
   email:"", q:"", listQ:"", date:TODAY,
   adminTab:"work",     // work=実務 / list=患者一覧 / settings=設定
-  openDone:{},         // 終了一覧で実施内容を開いている患者
+  openDone:{}, openVisit:"",         // 終了一覧で実施内容を開いている患者
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
   log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
@@ -365,9 +386,9 @@ async function lookupPatient(){
       .map(x => ({ visit_date:x.date, items:x.raws }))
       .sort((a,b) => b.visit_date.localeCompare(a.visit_date));
     S.me = { patient:{ patient_no:p.no, name:p.name },
-             menu: p.items.filter(i => !i.stopped).map(i => ({ plain_name:i.plain })),
+             menu: p.items.filter(i => !i.stopped).map(i => ({ plain_name:i.plain, raw_text:i.raw, device_code:i.device })),
              visits };
-    S.screen = "patient"; S.msg = ""; render(); return;
+    S.screen = "patient"; S.msg = ""; S.openVisit = ""; render(); return;
   }
   const { data, error } = await sb.rpc("pt_get_patient_record_by_name",
     { p_patient_no:no, p_name:S.pname || "" });
@@ -377,7 +398,7 @@ async function lookupPatient(){
       ? "お名前を入力してください" : "患者IDとお名前が合いませんでした";
     render(); return;
   }
-  S.me = data; S.screen = "patient"; S.msg = ""; render();
+  S.me = data; S.screen = "patient"; S.msg = ""; S.openVisit = ""; render();
 }
 
 /* ============================================================
@@ -684,6 +705,34 @@ function dayStats(){
            total:entries.reduce((a,e) => a + e.dev.length, 0), freq };
 }
 
+
+/* ---------- 物療の効果（処方内容から自動表示） ---------- */
+const EFFECTS = [
+  ["アクセラス", "骨折部の修復過程をサポートします。"],
+  ["カイネタイザー", "筋肉の緊張をやわらげ、こりの緩和や痛みの軽減を助けます。"],
+  ["超音波治療", "関節まわりの筋肉や腱などの組織にアプローチし、症状の緩和を図ります。"],
+  ["ホットパック", "温めることで血流の増加を促します。"],
+  ["頸椎牽引", "首まわりの筋肉や軟部組織の緊張をやわらげます。"],
+  ["腰椎牽引", "腰まわりのこわばりや腰痛の軽減を目指します。"],
+  ["カイネタイザーNB", "筋肉の緊張をやわらげ、こりの緩和を助けます。"],
+  ["ウォーターベッド", "全身の筋肉の緊張をやわらげます。"]
+];
+function effectKeysOf(m){
+  const raw = String(m.raw_text || ""), plain = String(m.plain_name || "");
+  const dev = String(m.device_code || (raw ? parseLine(raw).device : ""));
+  const keys = [];
+  const add = k => { if (!keys.includes(k)) keys.push(k); };
+  if (dev === "アクセラス" || /^アクセラス/.test(raw) || plain.startsWith("アクセラス")) add("アクセラス");
+  if (dev === "KT" || dev === "AT" || /^(KT|AT)/.test(raw)) add("カイネタイザー");
+  if (/超音波/.test(raw) || /超音波/.test(plain)) add("超音波治療");
+  if (dev === "HP" || dev === "HP・頸牽引" || /^HP/.test(raw) || plain.includes("ホットパック")) add("ホットパック");
+  if (dev === "頸牽引" || dev === "HP・頸牽引" || /^頚\s*\d/.test(raw) || /^HP頚\s*\d/.test(raw) || plain.includes("頸牽引")) add("頸椎牽引");
+  if (dev === "腰牽引" || /^腰\s*\d/.test(raw) || plain.includes("腰部牽引")) add("腰椎牽引");
+  if (dev === "SC" || dev === "TK" || /^(SC|TK)/.test(raw)) add("カイネタイザーNB");
+  if (dev === "WB" || /^WB/.test(raw) || plain.startsWith("ウォーターベッド")) add("ウォーターベッド");
+  return keys;
+}
+
 function render(){
   const app = document.getElementById("app");
   document.querySelector(".wrap").style.maxWidth =
@@ -735,29 +784,56 @@ function render(){
     const me = S.me;
     const now = new Date();
     const y = now.getFullYear(), mo = now.getMonth();
-    const daysInMonth = new Date(y, mo + 1, 0).getDate();
-    const visitDays = new Set((me.visits || [])
-      .map(v => String(v.visit_date))
-      .filter(d => d.startsWith(`${y}-${String(mo+1).padStart(2,"0")}`))
-      .map(d => parseInt(d.slice(8,10), 10)));
-    let cal = "";
-    for (let d = 1; d <= daysInMonth; d++)
-      cal += `<div class="day ${visitDays.has(d) ? "visit" : ""}">${d}${visitDays.has(d) ? "<small>来院</small>" : ""}</div>`;
-    const menu = (me.menu || []).map(m =>
+    const visits = (me.visits || []).slice()
+      .sort((a,b) => String(b.visit_date).localeCompare(String(a.visit_date)));
+    const thisMonth = visits.filter(v =>
+      String(v.visit_date).startsWith(`${y}-${String(mo+1).padStart(2,"0")}`)).length;
+    const fmtDate = d => { const p = String(d).split("-");
+      return p.length === 3 ? `${parseInt(p[1],10)}/${parseInt(p[2],10)}` : String(d); };
+    const stamps = visits.length ? `<div class="stamps">` + visits.map((v,i) =>
+      `<button type="button" class="stamp ${S.openVisit === String(v.visit_date) ? "on" : ""}"
+        data-stamp="${esc(v.visit_date)}" title="${esc(v.visit_date)}">
+        <span class="stamp-mark">✓</span><span class="stamp-date">${esc(fmtDate(v.visit_date))}</span>
+      </button>`).join("") + `</div>`
+      : `<div class="empty">来院記録はまだありません</div>`;
+    const openV = visits.find(v => String(v.visit_date) === S.openVisit);
+    const stampDetail = openV ? `<div class="stamp-detail">
+      <b>${esc(openV.visit_date)} の実施記録</b>
+      ${(openV.items || []).length
+        ? (openV.items || []).map(raw =>
+            `<div class="line">${esc(parseLine(raw).plain)}</div>`).join("")
+        : `<div class="empty">実施内容の記録はありません</div>`}
+    </div>` : "";
+    const menuItems = me.menu || [];
+    const menuLeft = menuItems.length ? menuItems.map(m =>
       `<div class="line">${esc(m.plain_name)}</div>`).join("")
-      || `<div class="empty">登録されている治療メニューはありません</div>`;
-    const hist = (me.visits || []).slice(0, 30).map(v =>
-      `<div class="line">${esc(v.visit_date)}　${esc((v.items || []).join("・"))}</div>`).join("")
-      || `<div class="empty">実施記録はまだありません</div>`;
+      : `<div class="empty">登録されている治療メニューはありません</div>`;
+    const effKeys = [];
+    menuItems.forEach(m => effectKeysOf(m).forEach(k => {
+      if (!effKeys.includes(k)) effKeys.push(k); }));
+    const menuRight = effKeys.length ? EFFECTS
+      .filter(([name]) => effKeys.includes(name))
+      .map(([name, text]) =>
+        `<div class="effect"><b>${esc(name)}</b><p>${esc(text)}</p></div>`).join("")
+      : `<div class="empty">効果の表示はありません</div>`;
     h += `<div class="head"><h3>${esc(me.patient.name)} さんの記録</h3>
       <button class="smallbtn sub2" data-go="top">トップへ</button></div>
     <div class="stats">
-      <div class="stat"><b>${visitDays.size}回</b><span>今月の来院</span></div>
-      <div class="stat"><b>${(me.visits || []).length}回</b><span>累計来院</span></div>
+      <div class="stat"><b>${thisMonth}回</b><span>今月の来院</span></div>
+      <div class="stat"><b>${visits.length}回</b><span>累計来院</span></div>
     </div>
-    <div class="sec">${mo + 1}月の来院カレンダー</div><div class="cal">${cal}</div>
-    <div class="sec">あなたの治療メニュー</div><div class="card">${menu}</div>
-    <div class="sec">実施した記録</div><div class="card">${hist}</div>`;
+    <div class="sec">あなたの治療メニュー</div>
+    <div class="card menu-card">
+      <div class="menu-cols">
+        <div class="menu-left"><div class="menu-col-title">実施している内容</div>${menuLeft}</div>
+        <div class="menu-right"><div class="menu-col-title">物療の効果</div>${menuRight}</div>
+      </div>
+      <div class="menu-more"><a class="pt-cta" href="https://fujiharaseikeinoushinkei-cell.github.io/physical-therapy/" target="_blank" rel="noopener">詳しくはこちら</a></div>
+    </div>
+    <div class="sec">来院スタンプ</div>
+    <div class="card">${stamps}${stampDetail}
+      <div class="note">スタンプを押すと、その日の実施記録が見られます。</div>
+    </div>`;
 
   } else if (S.screen === "pass"){
     h += `<div class="title">スタッフ画面</div>
@@ -998,6 +1074,8 @@ function render(){
   };
   const stafflink = document.getElementById("stafflink");
   if (stafflink) stafflink.onclick = () => { S.screen = "pass"; S.msg = ""; render(); };
+  app.querySelectorAll("[data-stamp]").forEach(b => b.onclick = () => {
+    S.openVisit = S.openVisit === b.dataset.stamp ? "" : b.dataset.stamp; render(); });
   app.querySelectorAll("[data-go]").forEach(b =>
     b.onclick = () => { S.screen = b.dataset.go; S.msg = ""; render(); });
 
