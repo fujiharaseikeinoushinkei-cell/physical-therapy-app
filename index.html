@@ -264,6 +264,19 @@ function esc(s){
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 }
 
+/* 重複した機器・処方を一つにまとめる（空白違いは同一視。データ自体は消さない） */
+const normRaw = s => String(s ?? "").replace(/[\s\u3000]+/g, "");
+function dedupeByRaw(list, getRaw){
+  const seen = new Set(), out = [];
+  (list || []).forEach(x => {
+    const k = normRaw(getRaw(x));
+    if (!k || seen.has(k)) return;
+    seen.add(k); out.push(x);
+  });
+  return out;
+}
+const dedupeRaws = list => dedupeByRaw(list, x => x);
+
 /* ---------- デモ用ダミーデータ（実在の患者ではありません） ---------- */
 function demoPatients(){
   const src = [
@@ -424,7 +437,7 @@ async function lookupPatient(){
       .map(x => ({ visit_date:x.date, items:x.raws }))
       .sort((a,b) => b.visit_date.localeCompare(a.visit_date));
     S.me = { patient:{ patient_no:p.no, name:p.name },
-             menu: p.items.filter(i => !i.stopped).map(i => ({ plain_name:i.plain, raw_text:i.raw, device_code:i.device })),
+             menu: dedupeByRaw(p.items.filter(i => !i.stopped), i => i.raw).map(i => ({ plain_name:i.plain, raw_text:i.raw, device_code:i.device })),
              visits };
     S.screen = "patient"; S.msg = ""; S.openVisit = ""; S.stampMonth = TODAY.slice(0,7); render(); return;
   }
@@ -465,7 +478,7 @@ async function movePatient(key, status){
 
 async function finishPatient(key){
   const p = byKey(key);
-  const chosen = p.items.filter(i => (S.sel[key] || []).includes(i.id) && !i.stopped);
+  const chosen = dedupeByRaw(p.items.filter(i => (S.sel[key] || []).includes(i.id) && !i.stopped), i => i.raw);
   if (DEMO){
     S.log = S.log.filter(x => !(x.date === S.date && x.no === p.no));
     S.log.push({ date:S.date, no:p.no,
@@ -538,10 +551,10 @@ function machineChips(machine){
       const raw = (i.raw || "").trim();
       if (raw && machineOf(raw) === "その他") freq[raw] = (freq[raw] || 0) + 1;
     }));
-    const list = Object.entries(freq).sort((a,b) => b[1] - a[1]).slice(0, 40).map(([raw]) => raw);
+    const list = dedupeRaws(Object.entries(freq).sort((a,b) => b[1] - a[1]).map(([raw]) => raw)).slice(0, 40);
     // 選択中だがどの行のチップにも無いもの（原文保持のため）もその他に出す
     if (S.reg) S.reg.items.forEach(raw => {
-      if (!list.includes(raw) && !machineList().some(m => m !== "その他" && machineChips(m).includes(raw)))
+      if (!list.some(x => normRaw(x) === normRaw(raw)) && !machineList().some(m => m !== "その他" && machineChips(m).some(x => normRaw(x) === normRaw(raw))))
         list.push(raw);
     });
     return list;
@@ -558,7 +571,7 @@ function openEdit(key){
   const p = byKey(key);
   if (!p) return;
   S.reg = { editKey:p.key, no:String(p.no), name:p.name, kana:p.kana || "",
-            injection:p.injection || "", items:p.items.map(i => i.raw),
+            injection:p.injection || "", items:dedupeRaws(p.items.map(i => i.raw)),
             freeMachine:"", freeMachineText:"", freeSide:"", freePart:"",
             remarks:p.remarks || "", date:TODAY, msg:"" };
   S.msg = ""; render();
@@ -851,12 +864,12 @@ function render(){
     const openV = visits.find(v => String(v.visit_date) === S.openVisit);
     const stampDetail = openV ? `<div class="stamp-detail">
       <b>${esc(openV.visit_date)} の実施記録</b>
-      ${(openV.items || []).length
-        ? (openV.items || []).map(raw =>
+      ${dedupeRaws(openV.items || []).length
+        ? dedupeRaws(openV.items || []).map(raw =>
             `<div class="line">${esc(parseLine(raw).plain)}</div>`).join("")
         : `<div class="empty">実施内容の記録はありません</div>`}
     </div>` : "";
-    const menuItems = me.menu || [];
+    const menuItems = dedupeByRaw(me.menu || [], m => m.raw_text || m.plain_name);
     const menuLeft = menuItems.length ? menuItems.map(m =>
       `<div class="line">${esc(m.plain_name)}</div>`).join("")
       : `<div class="empty">登録されている治療メニューはありません</div>`;
@@ -904,10 +917,16 @@ function render(){
     const statusLabel = { planned:"待機中", active:"介入中", done:"終了" };
     const matchQ = (p, q) => !q || String(p.no).includes(q)
       || p.name.includes(q) || (p.kana || "").includes(q);
-    const chipsHtml = p => `<div class="chips">` + (p.items.length ? p.items.map(i =>
-      `<button type="button" class="chip ${(S.sel[p.key] || []).includes(i.id) ? "on" : ""} ${i.stopped ? "off" : ""}"
-        data-chip="${esc(p.key)}:${esc(i.id)}" ${i.stopped ? "disabled" : ""}>${esc(i.raw)}${i.stopped ? "（中止中）" : ""}</button>`).join("")
+    const chipsHtml = p => {
+      const items = dedupeByRaw(p.items, i => i.raw);
+      return `<div class="chips">` + (items.length ? items.map(i => {
+        const on = p.items.some(x => normRaw(x.raw) === normRaw(i.raw)
+          && (S.sel[p.key] || []).includes(x.id));
+        return `<button type="button" class="chip ${on ? "on" : ""} ${i.stopped ? "off" : ""}"
+        data-chip="${esc(p.key)}:${esc(i.id)}" ${i.stopped ? "disabled" : ""}>${esc(i.raw)}${i.stopped ? "（中止中）" : ""}</button>`;
+      }).join("")
       : `<span class="empty">処方なし</span>`) + `</div>`;
+    };
     const headHtml = p => `<div class="head"><b>${esc(p.name)}</b>
       <span class="note">ID ${p.no}${p.kana ? "　" + esc(p.kana) : ""}</span></div>
       ${p.injection ? `<div style="margin-top:4px;font-weight:800">${esc(p.injection)}</div>` : ""}`;
@@ -951,7 +970,7 @@ function render(){
       const doneHtml = doneList.length ? doneList.map(p => {
         const items = (S.visits[p.key] || {}).items || [];
         const demoLog = DEMO ? S.log.filter(x => x.date === S.date && x.no === p.no).pop() : null;
-        const raws = items.length ? items.map(i => i.raw) : (demoLog ? demoLog.raws : []);
+        const raws = dedupeRaws(items.length ? items.map(i => i.raw) : (demoLog ? demoLog.raws : []));
         const open = !!S.openDone[p.key];
         return `<div>
           <button class="done-name" data-done="${esc(p.key)}">${esc(p.name)}
@@ -988,7 +1007,7 @@ function render(){
           <td><b>${esc(p.name)}</b></td>
           <td>${esc(p.kana || "")}</td>
           <td>${p.injection ? esc(p.injection) : "—"}</td>
-          <td>${p.items.map(i =>
+          <td>${dedupeByRaw(p.items, i => i.raw).map(i =>
             `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
           <td>${esc(p.remarks || "")}</td>
           <td>${esc(p.registered_on || "")}</td>
@@ -1183,8 +1202,13 @@ function render(){
     const idx = c.dataset.chip.lastIndexOf(":");
     const key = c.dataset.chip.slice(0, idx), itemId = c.dataset.chip.slice(idx + 1);
     S.sel[key] = S.sel[key] || [];
-    S.sel[key] = S.sel[key].includes(itemId)
-      ? S.sel[key].filter(x => x !== itemId)
+    const pat = byKey(key);
+    const target = pat ? pat.items.find(i => String(i.id) === itemId) : null;
+    const groupIds = target
+      ? pat.items.filter(i => normRaw(i.raw) === normRaw(target.raw)).map(i => i.id)
+      : [itemId];
+    S.sel[key] = groupIds.some(id => S.sel[key].includes(id))
+      ? S.sel[key].filter(x => !groupIds.includes(x))
       : [...S.sel[key], itemId];
     saveDemo(); render();
   });
@@ -1221,8 +1245,8 @@ function render(){
   app.querySelectorAll("[data-reg-cand]").forEach(b => b.onclick = () => {
     syncRegForm();
     const raw = b.dataset.regCand;
-    S.reg.items = S.reg.items.includes(raw)
-      ? S.reg.items.filter(x => x !== raw) : [...S.reg.items, raw];
+    S.reg.items = S.reg.items.some(x => normRaw(x) === normRaw(raw))
+      ? S.reg.items.filter(x => normRaw(x) !== normRaw(raw)) : [...S.reg.items, raw];
     render();
   });
   app.querySelectorAll("[data-reg-del]").forEach(b => b.onclick = () => {
@@ -1241,7 +1265,7 @@ function render(){
     if (!machine && !part){ r.msg = "機械か部位を入力してください"; render(); return; }
     const raw = machine === "牽引" ? part
       : machine + r.freeSide.trim() + part;
-    if (raw && !r.items.includes(raw)) r.items.push(raw);
+    if (raw && !r.items.some(x => normRaw(x) === normRaw(raw))) r.items.push(raw);
     r.freeMachineText = ""; r.freeSide = ""; r.freePart = ""; r.msg = "";
     render();
   };
