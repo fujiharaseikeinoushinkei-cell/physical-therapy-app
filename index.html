@@ -163,16 +163,22 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   @media(max-width:420px){.link-item{font-size:11px;padding:10px 1px}.link-icon{font-size:23px}}
 
   /* 患者マイページ：スタンプ表と治療メニュー */
-  .stamps{display:flex;flex-wrap:wrap;gap:10px 8px}
-  .stamp{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;
-    border:none;cursor:pointer;padding:2px;font-family:inherit;color:var(--ink)}
-  .stamp-mark{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;
-    justify-content:center;background:var(--accent);color:#fff;font-size:22px;font-weight:900;
-    border:2px dashed rgba(255,255,255,.75);outline:2px solid var(--accent)}
-  .stamp.on .stamp-mark{background:var(--accent-dark);outline-color:var(--accent-dark);
-    transform:scale(1.08)}
+  .stamp-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .stamp-nav button{background:var(--soft);border:1px solid var(--line);border-radius:999px;
+    padding:7px 16px;font-family:inherit;font-weight:800;font-size:14px;color:var(--accent-dark);cursor:pointer}
+  .stamp-nav button:disabled{opacity:.35;cursor:default}
+  .stamp-month{font-weight:900;font-size:16px;text-align:center}
+  .stamp-month small{display:block;font-size:12px;color:var(--muted);font-weight:800}
+  .stamps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .stamp{display:flex;flex-direction:column;align-items:center;gap:2px;background:#f2f2f2;
+    border:none;border-radius:12px;cursor:pointer;padding:8px 2px 6px;font-family:inherit;color:var(--ink)}
+  .stamp svg{width:52px;height:52px;display:block}
+  .stamp.on{background:#fde8e8;outline:2px solid #d32f2f}
+  .stamp-empty{background:#f2f2f2;border-radius:12px;min-height:84px;display:flex;
+    align-items:center;justify-content:center}
+  .stamp-empty span{width:44px;height:44px;border:2px dashed #cfcfcf;border-radius:50%}
   .stamp-date{font-size:12px;font-weight:800;color:var(--muted)}
-  .stamp.on .stamp-date{color:var(--accent-dark)}
+  .stamp.on .stamp-date{color:#b71c1c}
   .stamp-detail{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
   .menu-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
   .menu-col-title{font-size:13px;font-weight:900;color:var(--accent-dark);margin-bottom:6px}
@@ -181,7 +187,7 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .effect p{margin:3px 0 0;font-size:13px;line-height:1.6;color:#3c4f47}
   .menu-more{display:flex;justify-content:flex-end;margin-top:10px}
   .menu-more .pt-cta{margin-top:0;text-decoration:none}
-  @media(max-width:420px){.menu-cols{gap:9px}.stamp-mark{width:42px;height:42px}}
+  @media(max-width:420px){.menu-cols{gap:9px}.stamp svg{width:46px;height:46px}}
 </style>
 </head>
 <body>
@@ -275,7 +281,7 @@ let S = {
   pid:"", pname:"", me:null, msg:"", msgOk:false,
   email:"", q:"", listQ:"", date:TODAY,
   adminTab:"work",     // work=実務 / list=患者一覧 / settings=設定
-  openDone:{}, openVisit:"",         // 終了一覧で実施内容を開いている患者
+  openDone:{}, openVisit:"", stampMonth:TODAY.slice(0,7),         // 終了一覧で実施内容を開いている患者
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
   log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
@@ -290,10 +296,19 @@ if (DEMO){
       S.visits = { "90003":{status:"planned",items:[],ts:1}, "90004":{status:"active",items:[],ts:2} };
       S.sel = { "90004":["90004-0","90004-1"] };
       const d = new Date(); const iso = n => { const x=new Date(d); x.setDate(x.getDate()-n); return x.toLocaleDateString("sv-SE"); };
+      const mdate = (off, day) => { const x = new Date(d.getFullYear(), d.getMonth()+off, day);
+        return x.toLocaleDateString("sv-SE"); };
       S.log = [
-        {date:iso(2), no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
+        {date:mdate(-2,6),  no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
+        {date:mdate(-2,20), no:90001, dev:["KT","SC"], raws:["KT右肩","SC左肘"]},
+        {date:mdate(-1,3),  no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
+        {date:mdate(-1,10), no:90001, dev:["KT","SC"], raws:["KT右肩","SC左肘"]},
+        {date:mdate(-1,17), no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
+        {date:mdate(-1,24), no:90001, dev:["KT","SC"], raws:["KT右肩","SC左肘"]},
+        {date:iso(6), no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
+        {date:iso(3), no:90001, dev:["KT","SC"], raws:["KT右肩","SC左肘"]},
+        {date:iso(1), no:90001, dev:["KT","AT"], raws:["KT右肩","AT両膝"]},
         {date:iso(2), no:90002, dev:["PC","HP・頸牽引"], raws:["PC頚〜肩","HP頚8kg"]},
-        {date:iso(1), no:90001, dev:["KT","SC"], raws:["KT右肩","SC左肘"]},
         {date:iso(1), no:90005, dev:["KT","ビサルモ"], raws:["KT頚","ﾋﾞｻﾙﾓ左手"]}
       ];
     }
@@ -371,6 +386,23 @@ async function loadVisits(date){
   });
 }
 
+
+/* 赤いだるまスタンプ（インラインSVG） */
+const DARUMA_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M32 4c13 0 24 11 24 27 0 15-9 29-24 29S8 46 8 31C8 15 19 4 32 4z" fill="#d32f2f"/>
+  <path d="M32 4c13 0 24 11 24 27 0 15-9 29-24 29S8 46 8 31C8 15 19 4 32 4z" fill="none" stroke="#b71c1c" stroke-width="2"/>
+  <ellipse cx="32" cy="24" rx="15" ry="13" fill="#fff3e0"/>
+  <path d="M20 18q4-4 9-1M44 18q-4-4-9-1" stroke="#333" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <circle cx="25" cy="24" r="4.4" fill="#fff" stroke="#333" stroke-width="1.6"/>
+  <circle cx="39" cy="24" r="4.4" fill="#fff" stroke="#333" stroke-width="1.6"/>
+  <circle cx="25" cy="24" r="2" fill="#222"/><circle cx="39" cy="24" r="2" fill="#222"/>
+  <path d="M32 27v3M24 34q4-3 8 0q4-3 8 0" stroke="#333" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <circle cx="32" cy="48" r="9" fill="#fff8ee"/>
+  <text x="32" y="46" text-anchor="middle" font-size="8" font-weight="900" fill="#b71c1c">来</text>
+  <text x="32" y="55" text-anchor="middle" font-size="8" font-weight="900" fill="#b71c1c">院</text>
+  <path d="M14 40q3 3 6 1M50 40q-3 3-6 1" stroke="#f9a825" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+</svg>`;
+
 /* ============================================================
    患者画面
    ============================================================ */
@@ -388,7 +420,7 @@ async function lookupPatient(){
     S.me = { patient:{ patient_no:p.no, name:p.name },
              menu: p.items.filter(i => !i.stopped).map(i => ({ plain_name:i.plain, raw_text:i.raw, device_code:i.device })),
              visits };
-    S.screen = "patient"; S.msg = ""; S.openVisit = ""; render(); return;
+    S.screen = "patient"; S.msg = ""; S.openVisit = ""; S.stampMonth = TODAY.slice(0,7); render(); return;
   }
   const { data, error } = await sb.rpc("pt_get_patient_record_by_name",
     { p_patient_no:no, p_name:S.pname || "" });
@@ -398,7 +430,7 @@ async function lookupPatient(){
       ? "お名前を入力してください" : "患者IDとお名前が合いませんでした";
     render(); return;
   }
-  S.me = data; S.screen = "patient"; S.msg = ""; S.openVisit = ""; render();
+  S.me = data; S.screen = "patient"; S.msg = ""; S.openVisit = ""; S.stampMonth = TODAY.slice(0,7); render();
 }
 
 /* ============================================================
@@ -790,12 +822,26 @@ function render(){
       String(v.visit_date).startsWith(`${y}-${String(mo+1).padStart(2,"0")}`)).length;
     const fmtDate = d => { const p = String(d).split("-");
       return p.length === 3 ? `${parseInt(p[1],10)}/${parseInt(p[2],10)}` : String(d); };
-    const stamps = visits.length ? `<div class="stamps">` + visits.map((v,i) =>
+    const sm = S.stampMonth || TODAY.slice(0,7);
+    const [sy, smo] = sm.split("-").map(Number);
+    const monthVisits = visits.filter(v => String(v.visit_date).startsWith(sm))
+      .slice().sort((a,b) => String(a.visit_date).localeCompare(String(b.visit_date)));
+    const pad = monthVisits.length
+      ? (4 - monthVisits.length % 4) % 4 : 8;
+    const stamps = `<div class="stamp-nav">
+        <button type="button" data-month-nav="-1">‹ 前月</button>
+        <div class="stamp-month">${sy}年${smo}月<small>${monthVisits.length}回</small></div>
+        <button type="button" data-month-nav="1" ${sm >= TODAY.slice(0,7) ? "disabled" : ""}>翌月 ›</button>
+      </div>
+      <div class="stamps">` + monthVisits.map(v =>
       `<button type="button" class="stamp ${S.openVisit === String(v.visit_date) ? "on" : ""}"
         data-stamp="${esc(v.visit_date)}" title="${esc(v.visit_date)}">
-        <span class="stamp-mark">✓</span><span class="stamp-date">${esc(fmtDate(v.visit_date))}</span>
-      </button>`).join("") + `</div>`
-      : `<div class="empty">来院記録はまだありません</div>`;
+        ${DARUMA_SVG}<span class="stamp-date">${esc(fmtDate(v.visit_date))}</span>
+      </button>`).join("")
+      + Array.from({length:pad}, () =>
+        `<div class="stamp-empty"><span></span></div>`).join("") + `</div>`
+      + (monthVisits.length ? "" :
+        `<div class="empty" style="margin-top:10px">この月の来院記録はありません</div>`);
     const openV = visits.find(v => String(v.visit_date) === S.openVisit);
     const stampDetail = openV ? `<div class="stamp-detail">
       <b>${esc(openV.visit_date)} の実施記録</b>
@@ -830,7 +876,7 @@ function render(){
       </div>
       <div class="menu-more"><a class="pt-cta" href="https://fujiharaseikeinoushinkei-cell.github.io/physical-therapy/" target="_blank" rel="noopener">詳しくはこちら</a></div>
     </div>
-    <div class="sec">来院スタンプ</div>
+    <div class="sec">来院スタンプ（来院記録がみられます）</div>
     <div class="card">${stamps}${stampDetail}
       <div class="note">スタンプを押すと、その日の実施記録が見られます。</div>
     </div>`;
@@ -1076,6 +1122,11 @@ function render(){
   if (stafflink) stafflink.onclick = () => { S.screen = "pass"; S.msg = ""; render(); };
   app.querySelectorAll("[data-stamp]").forEach(b => b.onclick = () => {
     S.openVisit = S.openVisit === b.dataset.stamp ? "" : b.dataset.stamp; render(); });
+  app.querySelectorAll("[data-month-nav]").forEach(b => b.onclick = () => {
+    const [yy, mm] = (S.stampMonth || TODAY.slice(0,7)).split("-").map(Number);
+    const x = new Date(yy, mm - 1 + Number(b.dataset.monthNav), 1);
+    S.stampMonth = x.toLocaleDateString("sv-SE").slice(0,7);
+    S.openVisit = ""; render(); });
   app.querySelectorAll("[data-go]").forEach(b =>
     b.onclick = () => { S.screen = b.dataset.go; S.msg = ""; render(); });
 
