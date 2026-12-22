@@ -108,6 +108,31 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
 .pt-body{flex:1;display:flex;flex-direction:column;justify-content:center}
 .pt-head{font-size:22px;font-weight:900;margin-bottom:4px}
 .pt-cta{align-self:flex-start}
+
+  /* 管理画面：実務フロー */
+  .admin-tabs{display:flex;gap:8px;margin:10px 0 12px}
+  .admin-tabs button{flex:1;padding:13px;border-radius:12px;border:1px solid var(--line);
+    background:#fff;font-weight:900;font-size:16px;cursor:pointer;color:var(--ink)}
+  .admin-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .work-title{font-size:22px;font-weight:900;text-align:center;margin:6px 0 10px}
+  .work-grid{display:grid;grid-template-columns:1.15fr 1.15fr .85fr;gap:12px;align-items:start}
+  @media(max-width:900px){.work-grid{grid-template-columns:1fr}}
+  .col-title{font-size:15px;font-weight:900;margin:2px 2px 8px}
+  .pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+  .pcard.clickable{cursor:pointer}
+  .pcard.planned{border-left:6px solid #e8a13a}
+  .pcard.active{border-left:6px solid var(--accent);box-shadow:0 2px 8px rgba(30,90,70,.15)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chip{padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:#fff;
+    font-size:14px;font-weight:700;cursor:pointer;color:var(--ink)}
+  .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .chip.off{opacity:.45;cursor:not-allowed;background:#eef1ef}
+  span.chip{cursor:default}
+  .tag.wait{background:#e8a13a}
+  .tag.act{background:var(--accent)}
+  .done-name{width:100%;text-align:left;background:#fff;border:1px solid var(--line);
+    border-radius:11px;padding:11px 12px;font-weight:800;cursor:pointer;margin-bottom:8px;
+    font-size:15px;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -195,7 +220,9 @@ let PATIENTS = DEMO ? demoPatients() : [];
 let S = {
   screen:"top",        // top / patient / pass / admin
   pid:"", pname:"", me:null, msg:"", msgOk:false,
-  email:"", q:"", date:TODAY,
+  email:"", q:"", listQ:"", date:TODAY,
+  adminTab:"work",     // work=実務 / list=患者一覧 / settings=設定
+  openDone:{},         // 終了一覧で実施内容を開いている患者
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
   log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
@@ -206,7 +233,7 @@ if (DEMO){
     const saved = JSON.parse(localStorage.getItem("pt-demo-v1") || "null");
     if (saved){ S.visits = saved.visits || {}; S.sel = saved.sel || {}; S.log = saved.log || []; }
     else {
-      S.visits = { "90003":{status:"planned",items:[]}, "90004":{status:"active",items:[]} };
+      S.visits = { "90003":{status:"planned",items:[],ts:1}, "90004":{status:"active",items:[],ts:2} };
       S.sel = { "90004":["90004-0","90004-1"] };
       const d = new Date(); const iso = n => { const x=new Date(d); x.setDate(x.getDate()-n); return x.toLocaleDateString("sv-SE"); };
       S.log = [
@@ -218,6 +245,9 @@ if (DEMO){
     }
   }catch(e){ /* localStorageが使えない環境では初期状態のまま */ }
 }
+Object.values(S.visits).forEach((v,i) => { if (!v.ts) v.ts = i + 1; });
+let lastTs = Math.max(0, ...Object.values(S.visits).map(v => v.ts || 0));
+function nextTs(){ lastTs = Math.max(Date.now(), lastTs + 1); return lastTs; }
 function saveDemo(){
   if (!DEMO) return;
   try{ localStorage.setItem("pt-demo-v1", JSON.stringify({visits:S.visits, sel:S.sel, log:S.log})); }catch(e){}
@@ -254,7 +284,7 @@ async function loadPatients(){
 async function loadVisits(date){
   if (DEMO) return; // デモは当日分のみメモリ保持（過去日はlogから集計）
   const { data:visits, error } = await sb.from("pt_visits")
-    .select("id,patient_id,status").eq("visit_date", date);
+    .select("id,patient_id,status,updated_at").eq("visit_date", date);
   if (error) throw error;
   const ids = visits.map(v => v.id);
   let items = [];
@@ -266,9 +296,16 @@ async function loadVisits(date){
   }
   S.visits = {};
   visits.forEach(v => {
+    const vItems = items.filter(i => i.visit_id === v.id)
+                  .map(i => ({ device:i.device_code, raw:i.raw_text }));
     S.visits[v.patient_id] = { id:v.id, status:v.status,
-      items: items.filter(i => i.visit_id === v.id)
-                  .map(i => ({ device:i.device_code, raw:i.raw_text })) };
+      ts: Date.parse(v.updated_at) || 0, items: vItems };
+    // 終了済みを実施内容から選択状態へ復元（介入中に戻したときにそのまま使える）
+    if (vItems.length && !S.sel[v.patient_id]){
+      const p = byKey(v.patient_id);
+      if (p) S.sel[v.patient_id] = p.items
+        .filter(i => vItems.some(x => x.raw === i.raw)).map(i => i.id);
+    }
   });
 }
 
@@ -307,7 +344,7 @@ async function lookupPatient(){
    ============================================================ */
 async function movePatient(key, status){
   if (DEMO){
-    if (status) S.visits[key] = { status, items:(S.visits[key]||{}).items || [] };
+    if (status) S.visits[key] = { status, items:(S.visits[key]||{}).items || [], ts:nextTs() };
     else delete S.visits[key];
     saveDemo(); render(); return;
   }
@@ -333,7 +370,8 @@ async function finishPatient(key){
     S.log = S.log.filter(x => !(x.date === S.date && x.no === p.no));
     S.log.push({ date:S.date, no:p.no,
                  dev:chosen.map(i => i.device), raws:chosen.map(i => i.raw) });
-    S.visits[key] = { status:"done", items:chosen.map(i => ({device:i.device, raw:i.raw})) };
+    S.visits[key] = { status:"done", ts:nextTs(),
+                      items:chosen.map(i => ({device:i.device, raw:i.raw})) };
     saveDemo(); render(); return;
   }
   try{
@@ -451,6 +489,8 @@ function dayStats(){
 
 function render(){
   const app = document.getElementById("app");
+  document.querySelector(".wrap").style.maxWidth =
+    S.screen === "admin" ? "1240px" : "860px";
   let h = DEMO ? `<div class="demo-banner">デモモード（ダミーデータ）です。Supabase設定を入れると本番データで動きます</div>` : "";
 
   if (S.screen === "top"){
@@ -544,88 +584,138 @@ function render(){
     <button class="ghost" data-go="top" style="width:100%">トップへ戻る</button>`;
 
   } else { // admin
-    const q = S.q.trim();
-    const match = PATIENTS.filter(p =>
-      !q || String(p.no).includes(q) || p.name.includes(q) || p.kana.includes(q));
-    const shown = match.slice(0, 100);
-    const rows = shown.map(p => {
-      const st = (S.visits[p.key] || {}).status;
-      return `<tr><td>${p.no}</td>
-        <td><b>${esc(p.name)}</b><br><span style="color:var(--muted)">${esc(p.kana)}</span></td>
-        <td>${p.injection ? `<span class="tag inj">注射</span> ${esc(p.injection)}` : "—"}</td>
-        <td>${p.items.map(i =>
-          `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
-        <td>${st
-          ? `<span class="tag">${{planned:"介入予定",active:"介入中",done:"終了"}[st]}</span>`
-          : `<button class="smallbtn" data-move="${esc(p.key)}:planned">介入予定</button><br>
-             <button class="smallbtn sub2" data-move="${esc(p.key)}:active">介入中</button>`}</td></tr>`;
-    }).join("");
+    const statusLabel = { planned:"待機中", active:"介入中", done:"終了" };
+    const matchQ = (p, q) => !q || String(p.no).includes(q)
+      || p.name.includes(q) || (p.kana || "").includes(q);
+    const chipsHtml = p => `<div class="chips">` + (p.items.length ? p.items.map(i =>
+      `<button type="button" class="chip ${(S.sel[p.key] || []).includes(i.id) ? "on" : ""} ${i.stopped ? "off" : ""}"
+        data-chip="${esc(p.key)}:${esc(i.id)}" ${i.stopped ? "disabled" : ""}>${esc(i.raw)}${i.stopped ? "（中止中）" : ""}</button>`).join("")
+      : `<span class="empty">処方なし</span>`) + `</div>`;
+    const headHtml = p => `<div class="head"><b>${esc(p.name)}</b>
+      <span class="note">ID ${p.no}${p.kana ? "　" + esc(p.kana) : ""}</span></div>
+      ${p.injection ? `<div style="margin-top:4px"><span class="tag inj">注射</span> ${esc(p.injection)}</div>` : ""}`;
+    const byRecent = (a, b) => ((S.visits[b.key] || {}).ts || 0) - ((S.visits[a.key] || {}).ts || 0);
+    const current = PATIENTS
+      .filter(p => ["planned","active"].includes((S.visits[p.key] || {}).status)).sort(byRecent);
+    const doneList = PATIENTS
+      .filter(p => (S.visits[p.key] || {}).status === "done").sort(byRecent);
 
-    const area = (status, title) => {
-      const list = PATIENTS.filter(p => (S.visits[p.key] || {}).status === status);
-      let inner = `<div class="sec">${title}（${list.length}名）</div>`;
-      if (!list.length) return inner + `<div class="card"><div class="empty">まだいません</div></div>`;
-      return inner + list.map(p => {
-        let body = `<div class="head"><b>${esc(p.name)}</b>
-          <span class="note">NO. ${p.no}${p.injection ? "　注射：" + esc(p.injection) : ""}</span></div>`;
-        if (status === "active"){
-          body += `<div class="note">本人に確認して、今日実施する機械だけにチェックしてください（処方すべてを行うわけではありません）</div>` +
-            p.items.map(i => `<label class="line ${i.stopped ? "off" : ""}" style="font-weight:400;margin:5px 0">
-              <input type="checkbox" data-sel="${esc(p.key)}:${esc(i.id)}"
-                ${(S.sel[p.key] || []).includes(i.id) ? "checked" : ""} ${i.stopped ? "disabled" : ""}>
-              <span>${esc(i.raw)}</span>${i.stopped ? '<span class="tag">中止中</span>' : ""}</label>`).join("") +
-            `<button class="btn" data-finish="${esc(p.key)}">終了</button>`;
-        } else if (status === "planned"){
-          body += p.items.map(i =>
-            `<div class="line ${i.stopped ? "off" : ""}">${esc(i.raw)}${i.stopped ? '<span class="tag">中止中</span>' : ""}</div>`).join("") +
-            `<div class="row" style="margin-top:8px">
-               <button class="ghost" data-move="${esc(p.key)}:active">介入中へ</button>
-               <button class="ghost" data-move="${esc(p.key)}:">戻す</button></div>`;
-        } else {
-          const items = (S.visits[p.key] || {}).items || [];
-          const demoLog = DEMO ? S.log.filter(x => x.date === S.date && x.no === p.no).pop() : null;
-          const raws = items.length ? items.map(i => i.raw) : (demoLog ? demoLog.raws : []);
-          body += `<div class="line">実施：${esc(raws.join("・") || "—")}</div>`;
-        }
-        return `<div class="card">${body}</div>`;
+    let body = "";
+    if (S.adminTab === "work"){
+      const q = S.q.trim();
+      const results = q ? PATIENTS.filter(p => matchQ(p, q)).slice(0, 30) : [];
+      const resultHtml = !q
+        ? `<div class="card"><div class="empty">ID・名前・カナで検索してください</div></div>`
+        : results.length ? results.map(p => {
+            const st = (S.visits[p.key] || {}).status;
+            return `<div class="pcard">${headHtml(p)}${chipsHtml(p)}
+              ${st === "planned" || st === "active"
+                ? `<button class="smallbtn sub2" disabled>現在：${statusLabel[st]}</button>`
+                : `<button class="smallbtn" data-wait="${esc(p.key)}">待機中へ</button>`}
+            </div>`;
+          }).join("")
+        : `<div class="card"><div class="empty">該当する患者がいません</div></div>`;
+      const currentHtml = current.length ? current.map(p => {
+        const st = S.visits[p.key].status;
+        return `<div class="pcard clickable ${st}" data-advance="${esc(p.key)}">
+          <div class="head"><b>${esc(p.name)}</b>
+            <span class="tag ${st === "planned" ? "wait" : "act"}">${statusLabel[st]}</span></div>
+          <div class="note">ID ${p.no}${p.injection ? "　注射：" + esc(p.injection) : ""}</div>
+          ${chipsHtml(p)}
+          <div class="head"><span class="note">${st === "planned"
+              ? "患者を呼んだらクリックで介入中へ" : "終わったらクリックで終了（会計へ）"}</span>
+            <button class="smallbtn sub2" data-act="remove:${esc(p.key)}">一覧から外す</button></div>
+        </div>`;
+      }).join("")
+        : `<div class="card"><div class="empty">待機中・介入中の患者はいません</div></div>`;
+      const doneHtml = doneList.length ? doneList.map(p => {
+        const items = (S.visits[p.key] || {}).items || [];
+        const demoLog = DEMO ? S.log.filter(x => x.date === S.date && x.no === p.no).pop() : null;
+        const raws = items.length ? items.map(i => i.raw) : (demoLog ? demoLog.raws : []);
+        const open = !!S.openDone[p.key];
+        return `<div>
+          <button class="done-name" data-done="${esc(p.key)}">${esc(p.name)}
+            <span class="note">ID ${p.no}</span> ${open ? "▾" : "▸"}</button>
+          ${open ? `<div class="pcard"><div class="note">実施内容</div>
+            ${raws.length
+              ? `<div class="chips">${raws.map(r => `<span class="chip on">${esc(r)}</span>`).join("")}</div>`
+              : `<div class="empty">実施した処方はありません</div>`}
+            <button class="smallbtn sub2" data-act="back:${esc(p.key)}">介入中に戻す</button></div>` : ""}
+        </div>`;
+      }).join("")
+        : `<div class="card"><div class="empty">終了した患者はまだいません</div></div>`;
+
+      body = `<div class="work-title">現在の患者一覧</div>
+        ${S.date !== TODAY ? `<div class="note" style="text-align:center;margin-bottom:8px">${esc(S.date)} の表示です（日付は「設定」で変更できます）</div>` : ""}
+        <div class="card">
+          <label>患者検索（ID・名前・カナ）</label>
+          <input type="text" id="q" placeholder="検索" value="${esc(S.q)}">
+          <div class="note">処方をクリックして今日実施するものを選び、「待機中へ」を押してください。選択は介入中でも変更できます。</div>
+        </div>
+        <div class="work-grid">
+          <div><div class="col-title">検索結果</div>${resultHtml}</div>
+          <div><div class="col-title">待機中・介入中（${current.length}名）</div>${currentHtml}</div>
+          <div><div class="col-title">終了一覧（${doneList.length}名）</div>${doneHtml}</div>
+        </div>`;
+
+    } else if (S.adminTab === "list"){
+      const q = S.listQ.trim();
+      const match = PATIENTS.filter(p => matchQ(p, q));
+      const shown = match.slice(0, 100);
+      const rows = shown.map(p => {
+        const st = (S.visits[p.key] || {}).status;
+        return `<tr><td>${p.no}</td>
+          <td><b>${esc(p.name)}</b></td>
+          <td>${esc(p.kana || "")}</td>
+          <td>${p.injection ? `<span class="tag inj">注射</span> ${esc(p.injection)}` : "—"}</td>
+          <td>${p.items.map(i =>
+            `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
+          <td>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</td></tr>`;
       }).join("");
-    };
+      body = `<div class="card">
+        <label>患者検索（ID・名前・カナ）</label>
+        <input type="text" id="listq" placeholder="検索" value="${esc(S.listQ)}">
+        <div class="note">全${PATIENTS.length}名中 ${match.length}名が該当${match.length > shown.length
+          ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
+        <div class="tblwrap" style="margin-top:8px"><table>
+          <tr><th>NO.</th><th>氏名</th><th>カナ</th><th>注射</th><th>処方内容</th><th>状態</th></tr>${rows}
+        </table></div>
+      </div>`;
 
-    const st = dayStats();
-    const freqHtml = Object.entries(st.freq).sort((a,b) => b[1] - a[1])
-      .map(([d,n]) => `<span class="fchip">${esc(d)} ${n}回</span>`).join("")
-      || `<span class="empty">この日の実績はありません</span>`;
+    } else { // settings
+      const st = dayStats();
+      const freqHtml = Object.entries(st.freq).sort((a, b) => b[1] - a[1])
+        .map(([d, n]) => `<span class="fchip">${esc(d)} ${n}回</span>`).join("")
+        || `<span class="empty">この日の実績はありません</span>`;
+      body = `<div class="card">
+        <label>日付を選んで実績を見る</label>
+        <input type="date" id="date" value="${esc(S.date)}">
+        <div class="stats" style="margin-top:10px">
+          <div class="stat"><b>${st.people}名</b><span>この日の実施者数</span></div>
+          <div class="stat"><b>${st.total}件</b><span>実施した機械の合計</span></div>
+        </div>
+        <div class="sec">物療機器の使用頻度</div><div class="freq">${freqHtml}</div>
+      </div>
+      <div class="card">
+        <label>Excel取り込み（予約表.xlsx の「物療」シート）</label>
+        <input type="file" id="xlsx" accept=".xlsx,.xls">
+        <div class="note">ブラウザ上で読み込んで保存先へ登録します。実データ入りのファイルをGitHubに置く必要はありません。
+        取り込むと処方はExcelの内容で入れ替わります。IDが重複している行は取り込まず、件数だけお知らせします。</div>
+        <div class="msg okmsg">${esc(S.importMsg)}</div>
+      </div>
+      <div class="card">
+        <button class="ghost" id="logout" style="width:100%">ログアウト</button>
+      </div>`;
+    }
 
     h += `<div class="head"><h3>スタッフ管理画面</h3>
       <button class="smallbtn sub2" data-go="top">トップへ</button></div>
+    <div class="admin-tabs">
+      ${[["work","実務"],["list","患者一覧"],["settings","設定"]].map(([t, label]) =>
+        `<button class="${S.adminTab === t ? "on" : ""}" data-tab="${t}">${label}</button>`).join("")}
+    </div>
     <div class="msg ${S.msgOk ? "okmsg" : ""}">${esc(S.msg)}</div>
-    <div class="card">
-      <label>日付を選んで実績を見る</label>
-      <input type="date" id="date" value="${esc(S.date)}">
-      <div class="stats" style="margin-top:10px">
-        <div class="stat"><b>${st.people}名</b><span>この日の実施者数</span></div>
-        <div class="stat"><b>${st.total}件</b><span>実施した機械の合計</span></div>
-      </div>
-      <div class="sec">物療機器の使用頻度</div><div class="freq">${freqHtml}</div>
-    </div>
-    <div class="card">
-      <label>患者検索（ID・氏名・カナ）</label>
-      <input type="text" id="q" placeholder="検索" value="${esc(S.q)}">
-      <div class="note">${match.length}名が該当${match.length > shown.length ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
-      <div class="tblwrap" style="margin-top:8px"><table>
-        <tr><th>NO.</th><th>氏名</th><th>注射</th><th>処方内容</th><th>操作</th></tr>${rows}
-      </table></div>
-    </div>
-    ${area("planned", "介入予定者")}
-    ${area("active", "介入中")}
-    ${area("done", "終了（選択日）")}
-    <div class="card">
-      <label>Excel取り込み（予約表.xlsx の「物療」シート）</label>
-      <input type="file" id="xlsx" accept=".xlsx,.xls">
-      <div class="note">ブラウザ上で読み込んで保存先へ登録します。実データ入りのファイルをGitHubに置く必要はありません。
-      取り込むと処方はExcelの内容で入れ替わります。IDが重複している行は取り込まず、件数だけお知らせします。</div>
-      <div class="msg okmsg">${esc(S.importMsg)}</div>
-    </div>`;
+    ${body}`;
   }
 
   app.innerHTML = h;
@@ -673,20 +763,49 @@ function render(){
     if (!DEMO){ try{ await loadVisits(S.date); }catch(e){ S.msg = e.message; } }
     render();
   };
-  app.querySelectorAll("[data-move]").forEach(b => b.onclick = () => {
-    const idx = b.dataset.move.lastIndexOf(":");
-    movePatient(b.dataset.move.slice(0, idx), b.dataset.move.slice(idx + 1));
+  const listq = document.getElementById("listq");
+  if (listq) listq.oninput = () => {
+    S.listQ = listq.value; render();
+    const n = document.getElementById("listq");
+    n.focus(); n.setSelectionRange(n.value.length, n.value.length);
+  };
+  app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+    S.adminTab = b.dataset.tab; S.msg = ""; render();
   });
-  app.querySelectorAll("[data-sel]").forEach(c => c.onchange = () => {
-    const idx = c.dataset.sel.indexOf(":");
-    const key = c.dataset.sel.slice(0, idx), itemId = c.dataset.sel.slice(idx + 1);
+  app.querySelectorAll("[data-chip]").forEach(c => c.onclick = () => {
+    const idx = c.dataset.chip.lastIndexOf(":");
+    const key = c.dataset.chip.slice(0, idx), itemId = c.dataset.chip.slice(idx + 1);
     S.sel[key] = S.sel[key] || [];
-    S.sel[key] = c.checked ? [...S.sel[key], itemId]
-                           : S.sel[key].filter(x => x !== itemId);
-    saveDemo();
+    S.sel[key] = S.sel[key].includes(itemId)
+      ? S.sel[key].filter(x => x !== itemId)
+      : [...S.sel[key], itemId];
+    saveDemo(); render();
   });
-  app.querySelectorAll("[data-finish]").forEach(b =>
-    b.onclick = () => finishPatient(b.dataset.finish));
+  app.querySelectorAll("[data-wait]").forEach(b =>
+    b.onclick = () => movePatient(b.dataset.wait, "planned"));
+  app.querySelectorAll("[data-advance]").forEach(card => card.onclick = e => {
+    if (e.target.closest("[data-chip],[data-act]")) return; // チップ・小ボタンは遷移させない
+    const key = card.dataset.advance;
+    const st = (S.visits[key] || {}).status;
+    if (st === "planned") movePatient(key, "active");
+    else if (st === "active") finishPatient(key);
+  });
+  app.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+    const idx = b.dataset.act.indexOf(":");
+    const act = b.dataset.act.slice(0, idx), key = b.dataset.act.slice(idx + 1);
+    if (act === "remove") movePatient(key, "");
+    else if (act === "back") movePatient(key, "active");
+  });
+  app.querySelectorAll("[data-done]").forEach(b => b.onclick = () => {
+    const key = b.dataset.done;
+    S.openDone[key] = !S.openDone[key];
+    render();
+  });
+  const logout = document.getElementById("logout");
+  if (logout) logout.onclick = async () => {
+    if (!DEMO) await sb.auth.signOut();
+    S.screen = "top"; S.msg = ""; render();
+  };
   const xlsx = document.getElementById("xlsx");
   if (xlsx) xlsx.onchange = () => { if (xlsx.files[0]) importExcel(xlsx.files[0]); };
 }
