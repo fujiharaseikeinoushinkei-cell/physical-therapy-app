@@ -133,6 +133,19 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .done-name{width:100%;text-align:left;background:#fff;border:1px solid var(--line);
     border-radius:11px;padding:11px 12px;font-weight:800;cursor:pointer;margin-bottom:8px;
     font-size:15px;color:var(--ink)}
+  /* 患者一覧：新規登録 */
+  select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;
+    font-size:16px;background:#fff;color:var(--ink);font-family:inherit}
+  .list-search-row{display:flex;gap:10px;align-items:flex-end}
+  .list-search-row .grow{flex:1;min-width:0}
+  .reg-open{flex:none;padding:13px 20px;border:none;border-radius:11px;background:var(--accent);
+    color:#fff;font-weight:900;font-size:15px;cursor:pointer;white-space:nowrap}
+  .reg-panel{border:2px solid var(--accent);border-radius:16px;padding:16px;margin:12px 0;background:#fbfffd}
+  .reg-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  @media(max-width:640px){.reg-grid{grid-template-columns:1fr}}
+  .cand-box{max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:11px;padding:8px;background:#fff}
+  .free-row{display:flex;gap:8px}.free-row input{flex:1;min-width:0}
+  .free-row button{flex:none}
 </style>
 </head>
 <body>
@@ -210,7 +223,7 @@ function demoPatients(){
     [90006,"サンプル 恵","サンプルメグミ","",["SC右足関節","AT腰"]]
   ];
   return src.map(([no,name,kana,inj,lines]) => ({
-    key:String(no), no, name, kana, injection:inj,
+    key:String(no), no, name, kana, injection:inj, remarks:"", registered_on:"",
     items: lines.map((raw,i)=>({ id:no+"-"+i, ...parseLine(raw) }))
   }));
 }
@@ -226,7 +239,8 @@ let S = {
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
   log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
-  importMsg:""
+  importMsg:"",
+  reg:null             // 新規登録フォーム（開いているときだけオブジェクト）
 };
 if (DEMO){
   try{
@@ -270,7 +284,14 @@ async function fetchAll(table, columns, orderCol){
   return rows;
 }
 async function loadPatients(){
-  const patients = await fetchAll("pt_patients", "id,patient_no,name,kana,injection", "patient_no");
+  let patients;
+  try{
+    patients = await fetchAll("pt_patients",
+      "id,patient_no,name,kana,injection,remarks,registered_on", "patient_no");
+  }catch(e){
+    // 備考・登録日の列がまだ無い（追加SQL未実行）場合は基本列だけで読む
+    patients = await fetchAll("pt_patients", "id,patient_no,name,kana,injection", "patient_no");
+  }
   const items = await fetchAll("pt_prescription_items",
     "id,patient_id,sort_order,raw_text,device_code,plain_name,is_stopped", "sort_order");
   const byPatient = {};
@@ -278,6 +299,7 @@ async function loadPatients(){
     id:i.id, raw:i.raw_text, device:i.device_code, plain:i.plain_name, stopped:i.is_stopped }); });
   PATIENTS = patients.map(p => ({
     key:p.id, no:p.patient_no, name:p.name, kana:p.kana, injection:p.injection,
+    remarks:p.remarks || "", registered_on:p.registered_on || "",
     items: byPatient[p.id] || []
   }));
 }
@@ -395,6 +417,84 @@ async function finishPatient(key){
     if (error) throw error;
     await loadVisits(S.date);
   }catch(e){ S.msg = "保存に失敗しました: " + e.message; }
+  render();
+}
+
+
+/* ============================================================
+   患者の新規登録（患者一覧）
+   ============================================================ */
+const INJECTIONS = ["エル２０","ﾃﾘﾎﾞﾝ","ノイロ","ｴﾙｶﾄﾆﾝ","ﾊﾟﾙｸｽ(点滴)","プラリア"];
+function prescriptionCandidates(){
+  const freq = {};
+  PATIENTS.forEach(p => p.items.forEach(i => {
+    const raw = (i.raw || "").trim();
+    if (raw && !i.stopped) freq[raw] = (freq[raw] || 0) + 1;
+  }));
+  return Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([raw]) => raw);
+}
+function openRegister(){
+  S.reg = { no:"", name:"", kana:"", injection:"", items:[], free:"",
+            remarks:"", date:TODAY, msg:"" };
+  S.msg = ""; render();
+}
+function syncRegForm(){
+  if (!S.reg) return;
+  const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
+  ["no","name","kana","injection","free","remarks","date"].forEach(k => {
+    const v = g("reg-" + k); if (v !== null) S.reg[k] = v;
+  });
+}
+async function registerPatient(){
+  syncRegForm();
+  const r = S.reg;
+  const no = parseInt(r.no, 10);
+  const fail = m => { r.msg = m; render(); };
+  if (!no || no <= 0) return fail("IDを数字で入力してください");
+  if (!r.name.trim()) return fail("名前を入力してください");
+  if (PATIENTS.some(p => p.no === no))
+    return fail("ID " + no + " はすでに登録されています。別のIDを入力してください");
+  const base = { patient_no:no, name:r.name.trim(), kana:r.kana.trim(),
+                 injection:r.injection || "" };
+  const itemRows = key => r.items.map((raw, idx) => {
+    const it = parseLine(raw);
+    return { patient_id:key, sort_order:idx, raw_text:it.raw,
+             device_code:it.device, plain_name:it.plain, is_stopped:it.stopped };
+  });
+  if (DEMO){
+    PATIENTS.push({ key:String(no), no, name:base.name, kana:base.kana,
+      injection:base.injection, remarks:r.remarks.trim(), registered_on:r.date,
+      items:r.items.map((raw,i)=>({ id:no+"-"+i, ...parseLine(raw) })) });
+    PATIENTS.sort((a,b) => a.no - b.no);
+    S.reg = null; S.listQ = String(no);
+    S.msg = "登録しました（デモのため保存はされません）"; S.msgOk = true;
+    render(); return;
+  }
+  try{
+    let note = "";
+    let res = await sb.from("pt_patients")
+      .insert({ ...base, remarks:r.remarks.trim(), registered_on:r.date || null })
+      .select().single();
+    if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204"
+        || /remarks|registered_on/.test(res.error.message || ""))){
+      // 追加SQL未実行: 備考・登録日なしで登録する
+      res = await sb.from("pt_patients").insert(base).select().single();
+      note = "（備考・登録日は未保存です。追加SQLを実行すると保存できるようになります）";
+    }
+    if (res.error){
+      if (res.error.code === "23505")
+        return fail("ID " + no + " はすでに登録されています。別のIDを入力してください");
+      throw res.error;
+    }
+    const rows = itemRows(res.data.id);
+    if (rows.length){
+      const { error } = await sb.from("pt_prescription_items").insert(rows);
+      if (error) throw new Error("患者は登録できましたが処方の保存に失敗しました: " + error.message);
+    }
+    await loadPatients();
+    S.reg = null; S.listQ = String(no);
+    S.msg = "登録しました" + note; S.msgOk = true;
+  }catch(e){ r.msg = "登録に失敗しました: " + e.message; }
   render();
 }
 
@@ -593,7 +693,7 @@ function render(){
       : `<span class="empty">処方なし</span>`) + `</div>`;
     const headHtml = p => `<div class="head"><b>${esc(p.name)}</b>
       <span class="note">ID ${p.no}${p.kana ? "　" + esc(p.kana) : ""}</span></div>
-      ${p.injection ? `<div style="margin-top:4px"><span class="tag inj">注射</span> ${esc(p.injection)}</div>` : ""}`;
+      ${p.injection ? `<div style="margin-top:4px;font-weight:800">${esc(p.injection)}</div>` : ""}`;
     const byRecent = (a, b) => ((S.visits[b.key] || {}).ts || 0) - ((S.visits[a.key] || {}).ts || 0);
     const current = PATIENTS
       .filter(p => ["planned","active"].includes((S.visits[p.key] || {}).status)).sort(byRecent);
@@ -620,7 +720,7 @@ function render(){
         return `<div class="pcard clickable ${st}" data-advance="${esc(p.key)}">
           <div class="head"><b>${esc(p.name)}</b>
             <span class="tag ${st === "planned" ? "wait" : "act"}">${statusLabel[st]}</span></div>
-          <div class="note">ID ${p.no}${p.injection ? "　注射：" + esc(p.injection) : ""}</div>
+          <div class="note">ID ${p.no}${p.injection ? "　" + esc(p.injection) : ""}</div>
           ${chipsHtml(p)}
           <div class="head"><span class="note">${st === "planned"
               ? "患者を呼んだらクリックで介入中へ" : "終わったらクリックで終了（会計へ）"}</span>
@@ -667,18 +767,73 @@ function render(){
         return `<tr><td>${p.no}</td>
           <td><b>${esc(p.name)}</b></td>
           <td>${esc(p.kana || "")}</td>
-          <td>${p.injection ? `<span class="tag inj">注射</span> ${esc(p.injection)}` : "—"}</td>
+          <td>${p.injection ? esc(p.injection) : "—"}</td>
           <td>${p.items.map(i =>
             `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
+          <td>${esc(p.remarks || "")}</td>
+          <td>${esc(p.registered_on || "")}</td>
           <td>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</td></tr>`;
       }).join("");
+      let regHtml = "";
+      if (S.reg){
+        const r = S.reg;
+        const cands = prescriptionCandidates();
+        regHtml = `<div class="reg-panel">
+          <div class="head"><h3>新規登録</h3>
+            <button class="smallbtn sub2" id="reg-close">閉じる</button></div>
+          <div class="reg-grid">
+            <div><label>ID（患者ID）</label>
+              <input type="text" id="reg-no" inputmode="numeric" placeholder="例：12345" value="${esc(r.no)}"></div>
+            <div><label>登録・更新日</label>
+              <input type="date" id="reg-date" value="${esc(r.date)}"></div>
+            <div><label>名前</label>
+              <input type="text" id="reg-name" placeholder="例：藤原 太郎" value="${esc(r.name)}"></div>
+            <div><label>カナ</label>
+              <input type="text" id="reg-kana" placeholder="例：フジワラタロウ" value="${esc(r.kana)}"></div>
+            <div><label>注射</label>
+              <select id="reg-injection">
+                <option value="">なし</option>
+                ${INJECTIONS.map(v =>
+                  `<option value="${esc(v)}" ${r.injection === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
+              </select></div>
+            <div><label>備考</label>
+              <input type="text" id="reg-remarks" placeholder="自由記載" value="${esc(r.remarks)}"></div>
+          </div>
+          <label>処方内容（候補をクリックして選択）</label>
+          <div class="cand-box"><div class="chips" style="margin:0">
+            ${cands.length ? cands.map(raw =>
+              `<button type="button" class="chip ${r.items.includes(raw) ? "on" : ""}"
+                data-reg-cand="${esc(raw)}">${esc(raw)}</button>`).join("")
+              : `<span class="empty">候補がありません。自由記載で追加してください</span>`}
+          </div></div>
+          <label>処方内容を自由記載で追加</label>
+          <div class="free-row">
+            <input type="text" id="reg-free" placeholder="例：KT右膝" value="${esc(r.free)}">
+            <button class="smallbtn" id="reg-free-add">追加</button>
+          </div>
+          <label>選択中の処方（${r.items.length}件）</label>
+          <div class="chips">
+            ${r.items.length ? r.items.map((raw, i) =>
+              `<button type="button" class="chip on" data-reg-del="${i}">${esc(raw)} ✕</button>`).join("")
+              : `<span class="empty">まだ選択されていません</span>`}
+          </div>
+          <button class="btn" id="reg-save">登録する</button>
+          <div class="msg">${esc(r.msg)}</div>
+        </div>`;
+      }
       body = `<div class="card">
-        <label>患者検索（ID・名前・カナ）</label>
-        <input type="text" id="listq" placeholder="検索" value="${esc(S.listQ)}">
+        <div class="list-search-row">
+          <div class="grow">
+            <label>患者検索（ID・名前・カナ）</label>
+            <input type="text" id="listq" placeholder="検索" value="${esc(S.listQ)}">
+          </div>
+          <button class="reg-open" id="reg-open">新規登録</button>
+        </div>
+        ${regHtml}
         <div class="note">全${PATIENTS.length}名中 ${match.length}名が該当${match.length > shown.length
           ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
         <div class="tblwrap" style="margin-top:8px"><table>
-          <tr><th>NO.</th><th>氏名</th><th>カナ</th><th>注射</th><th>処方内容</th><th>状態</th></tr>${rows}
+          <tr><th>NO.</th><th>氏名</th><th>カナ</th><th>注射</th><th>処方内容</th><th>備考</th><th>登録・更新日</th><th>状態</th></tr>${rows}
         </table></div>
       </div>`;
 
@@ -806,6 +961,32 @@ function render(){
     if (!DEMO) await sb.auth.signOut();
     S.screen = "top"; S.msg = ""; render();
   };
+  const regOpen = document.getElementById("reg-open");
+  if (regOpen) regOpen.onclick = () => openRegister();
+  const regClose = document.getElementById("reg-close");
+  if (regClose) regClose.onclick = () => { S.reg = null; render(); };
+  app.querySelectorAll("[data-reg-cand]").forEach(b => b.onclick = () => {
+    syncRegForm();
+    const raw = b.dataset.regCand;
+    S.reg.items = S.reg.items.includes(raw)
+      ? S.reg.items.filter(x => x !== raw) : [...S.reg.items, raw];
+    render();
+  });
+  app.querySelectorAll("[data-reg-del]").forEach(b => b.onclick = () => {
+    syncRegForm();
+    S.reg.items.splice(parseInt(b.dataset.regDel, 10), 1);
+    render();
+  });
+  const regFreeAdd = document.getElementById("reg-free-add");
+  if (regFreeAdd) regFreeAdd.onclick = () => {
+    syncRegForm();
+    const v = S.reg.free.trim();
+    if (v && !S.reg.items.includes(v)) S.reg.items.push(v);
+    S.reg.free = "";
+    render();
+  };
+  const regSave = document.getElementById("reg-save");
+  if (regSave) regSave.onclick = () => registerPatient();
   const xlsx = document.getElementById("xlsx");
   if (xlsx) xlsx.onchange = () => { if (xlsx.files[0]) importExcel(xlsx.files[0]); };
 }
