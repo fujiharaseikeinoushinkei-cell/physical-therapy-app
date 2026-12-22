@@ -115,7 +115,13 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
     background:#fff;font-weight:900;font-size:16px;cursor:pointer;color:var(--ink)}
   .admin-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
   .work-title{font-size:22px;font-weight:900;text-align:center;margin:6px 0 10px}
-  .work-grid{display:grid;grid-template-columns:1.15fr 1.15fr .85fr;gap:12px;align-items:start}
+  .work-grid{display:grid;grid-template-columns:1.3fr .85fr;gap:12px;align-items:start}
+  .search-card{background:#fff}
+  .search-results{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
+  .search-results .pcard{background:#fff;box-shadow:none}
+  .search-results .pcard:last-child{margin-bottom:0}
+  .card-btns{display:flex;gap:8px;flex:none}
+  .finish-btn{background:var(--accent);color:#fff;border-color:var(--accent)}
   @media(max-width:900px){.work-grid{grid-template-columns:1fr}}
   .col-title{font-size:15px;font-weight:900;margin:2px 2px 8px}
   .pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -916,16 +922,16 @@ function render(){
       const q = S.q.trim();
       const results = q ? PATIENTS.filter(p => matchQ(p, q)).slice(0, 30) : [];
       const resultHtml = !q
-        ? `<div class="card"><div class="empty">ID・名前・カナで検索してください</div></div>`
+        ? `<div class="empty">ID・名前・カナで検索してください</div>`
         : results.length ? results.map(p => {
             const st = (S.visits[p.key] || {}).status;
             return `<div class="pcard">${headHtml(p)}${chipsHtml(p)}
               ${st === "planned" || st === "active"
                 ? `<button class="smallbtn sub2" disabled>現在：${statusLabel[st]}</button>`
-                : `<button class="smallbtn" data-wait="${esc(p.key)}">待機中へ</button>`}
+                : `<button class="smallbtn" data-wait="${esc(p.key)}">本日の患者一覧に追加</button>`}
             </div>`;
           }).join("")
-        : `<div class="card"><div class="empty">該当する患者がいません</div></div>`;
+        : `<div class="empty">該当する患者がいません</div>`;
       const currentHtml = current.length ? current.map(p => {
         const st = S.visits[p.key].status;
         return `<div class="pcard clickable ${st}" data-advance="${esc(p.key)}">
@@ -934,11 +940,14 @@ function render(){
           <div class="note">ID ${p.no}${p.injection ? "　" + esc(p.injection) : ""}</div>
           ${chipsHtml(p)}
           <div class="head"><span class="note">${st === "planned"
-              ? "患者を呼んだらクリックで介入中へ" : "終わったらクリックで終了（会計へ）"}</span>
-            <button class="smallbtn sub2" data-act="remove:${esc(p.key)}">一覧から外す</button></div>
+              ? "患者を呼んだらクリックで介入中へ" : "終わったら「終了」を押してください（会計へ）"}</span>
+            <span class="card-btns">
+              <button class="smallbtn sub2" data-act="remove:${esc(p.key)}">削除</button>
+              <button class="smallbtn finish-btn" data-act="finish:${esc(p.key)}">終了</button>
+            </span></div>
         </div>`;
       }).join("")
-        : `<div class="card"><div class="empty">待機中・介入中の患者はいません</div></div>`;
+        : `<div class="card"><div class="empty">本日の患者一覧に患者はいません</div></div>`;
       const doneHtml = doneList.length ? doneList.map(p => {
         const items = (S.visits[p.key] || {}).items || [];
         const demoLog = DEMO ? S.log.filter(x => x.date === S.date && x.no === p.no).pop() : null;
@@ -951,21 +960,21 @@ function render(){
             ${raws.length
               ? `<div class="chips">${raws.map(r => `<span class="chip on">${esc(r)}</span>`).join("")}</div>`
               : `<div class="empty">実施した処方はありません</div>`}
-            <button class="smallbtn sub2" data-act="back:${esc(p.key)}">介入中に戻す</button></div>` : ""}
+            <button class="smallbtn sub2" data-act="back:${esc(p.key)}">本日の患者一覧に戻す</button></div>` : ""}
         </div>`;
       }).join("")
         : `<div class="card"><div class="empty">終了した患者はまだいません</div></div>`;
 
       body = `<div class="work-title">現在の患者一覧</div>
         ${S.date !== TODAY ? `<div class="note" style="text-align:center;margin-bottom:8px">${esc(S.date)} の表示です（日付は「設定」で変更できます）</div>` : ""}
-        <div class="card">
+        <div class="card search-card">
           <label>患者検索（ID・名前・カナ）</label>
           <input type="text" id="q" placeholder="検索" value="${esc(S.q)}">
-          <div class="note">処方をクリックして今日実施するものを選び、「待機中へ」を押してください。選択は介入中でも変更できます。</div>
+          <div class="note">処方をクリックして今日実施するものを選び、「本日の患者一覧に追加」を押してください。選択は介入中でも変更できます。</div>
+          <div class="search-results"><div class="col-title">検索結果</div>${resultHtml}</div>
         </div>
         <div class="work-grid">
-          <div><div class="col-title">検索結果</div>${resultHtml}</div>
-          <div><div class="col-title">待機中・介入中（${current.length}名）</div>${currentHtml}</div>
+          <div><div class="col-title">本日の患者一覧（${current.length}名）</div>${currentHtml}</div>
           <div><div class="col-title">終了一覧（${doneList.length}名）</div>${doneHtml}</div>
         </div>`;
 
@@ -1186,12 +1195,13 @@ function render(){
     const key = card.dataset.advance;
     const st = (S.visits[key] || {}).status;
     if (st === "planned") movePatient(key, "active");
-    else if (st === "active") finishPatient(key);
+    else if (st === "active") movePatient(key, "planned");
   });
   app.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
     const idx = b.dataset.act.indexOf(":");
     const act = b.dataset.act.slice(0, idx), key = b.dataset.act.slice(idx + 1);
     if (act === "remove") movePatient(key, "");
+    else if (act === "finish") finishPatient(key);
     else if (act === "back") movePatient(key, "active");
   });
   app.querySelectorAll("[data-done]").forEach(b => b.onclick = () => {
