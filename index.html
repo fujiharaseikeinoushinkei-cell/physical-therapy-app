@@ -145,6 +145,13 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   @media(max-width:640px){.reg-grid{grid-template-columns:1fr}}
   .cand-box{max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:11px;padding:8px;background:#fff}
   .free-row{display:flex;gap:8px}.free-row input{flex:1;min-width:0}
+  .mach-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line)}
+  .mach-row:last-child{border-bottom:none}
+  .mach-name{flex:none;width:92px;font-weight:900;font-size:15px;padding-top:8px}
+  .mach-row .chips{margin:0;flex:1}
+  .mach-row .chip{padding:6px 10px;font-size:13px}
+  .free-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end}
+  @media(max-width:640px){.free-grid{grid-template-columns:1fr 1fr}.mach-name{width:72px}}
   .free-row button{flex:none}
 
   .link-row{display:flex;flex-wrap:nowrap;gap:8px;margin-bottom:12px}
@@ -199,6 +206,10 @@ function parseLine(rawText){
     device = "ビサルモ";
     plain = "ビサルモ" + raw.replace(/^(ﾋﾞｻﾙﾓ|ビサルモ)/, "").replace(/※.*$/, "").trim().replace(/^/, "・");
     if (plain.endsWith("・")) plain = "ビサルモ";
+  } else if ((m = raw.match(/^(?:([A-Za-z]+|[ァ-ヶー]{2,})(右|左|両)?|([一-龠]{2,8}?)(右|左|両))(頚|腰|肩|肘|手|膝|足)(.*)$/))) {
+    device = m[1] || m[3];
+    const rest = ((m[2] || m[4] || "") + m[5] + (m[6] || "")).replace(/※.*$/, "").trim();
+    plain = device + (rest ? "・" + rest : "");
   } else if (/^アクセラス/.test(raw)) {
     device = "アクセラス";
     const rest = raw.replace(/^アクセラス/, "").replace(/※.*$/, "").trim();
@@ -433,34 +444,83 @@ async function finishPatient(key){
    患者の新規登録（患者一覧）
    ============================================================ */
 const INJECTIONS = ["エル２０","ﾃﾘﾎﾞﾝ","ノイロ","ｴﾙｶﾄﾆﾝ","ﾊﾟﾙｸｽ(点滴)","プラリア"];
-function prescriptionCandidates(){
-  const freq = {};
+/* 処方内容の機械ごとの統一表示 */
+const MACHINES = ["KT","AT","SC","TK","PC","HP","牽引","WB","アクセラス","ビサルモ"];
+const BODY_PARTS = ["頚","腰","肩","右肩","左肩","肘","右肘","左肘","手","右手","左手",
+                    "膝","右膝","左膝","足","右足","左足"];
+const TRACTION = ["腰20kg","腰18kg","腰16kg","頚13kg","頚12kg","頚10kg","頚8kg"];
+function machineOf(raw){
+  const it = parseLine(raw);
+  if (["腰牽引","頸牽引"].includes(it.device)) return "牽引";
+  if (it.device === "HP・頸牽引") return "その他"; // 複合表記は原文保持のためその他
+  if (it.device !== "その他" && it.device !== "HP・頸牽引") return it.device;
+  const m = String(raw || "").trim()
+    .match(/^(?:([A-Za-z]+|[ァ-ヶー]{2,})(?:右|左|両)?|([一-龠]{2,8}?)(?:右|左|両))(?:頚|腰|肩|肘|手|膝|足)/);
+  return m ? (m[1] || m[2]) : "その他";
+}
+function machineList(){
+  // 固定リスト＋既存処方から抽出した機械（自由記載で追加した機械は次回からここに出る）
+  const extra = [];
   PATIENTS.forEach(p => p.items.forEach(i => {
-    const raw = (i.raw || "").trim();
-    if (raw && !i.stopped) freq[raw] = (freq[raw] || 0) + 1;
+    const m = machineOf(i.raw);
+    if (m !== "その他" && !MACHINES.includes(m) && !extra.includes(m)) extra.push(m);
   }));
-  return Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([raw]) => raw);
+  if (S.reg) S.reg.items.forEach(raw => {
+    const m = machineOf(raw);
+    if (m !== "その他" && !MACHINES.includes(m) && !extra.includes(m)) extra.push(m);
+  });
+  return [...MACHINES, ...extra.sort(), "その他"];
+}
+function machineChips(machine){
+  if (machine === "牽引") return TRACTION.slice();
+  if (machine === "その他"){
+    const freq = {};
+    PATIENTS.forEach(p => p.items.forEach(i => {
+      const raw = (i.raw || "").trim();
+      if (raw && machineOf(raw) === "その他") freq[raw] = (freq[raw] || 0) + 1;
+    }));
+    const list = Object.entries(freq).sort((a,b) => b[1] - a[1]).slice(0, 40).map(([raw]) => raw);
+    // 選択中だがどの行のチップにも無いもの（原文保持のため）もその他に出す
+    if (S.reg) S.reg.items.forEach(raw => {
+      if (!list.includes(raw) && !machineList().some(m => m !== "その他" && machineChips(m).includes(raw)))
+        list.push(raw);
+    });
+    return list;
+  }
+  return BODY_PARTS.map(part => machine + part);
 }
 function openRegister(){
-  S.reg = { no:"", name:"", kana:"", injection:"", items:[], free:"",
+  S.reg = { editKey:null, no:"", name:"", kana:"", injection:"", items:[],
+            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"",
             remarks:"", date:TODAY, msg:"" };
+  S.msg = ""; render();
+}
+function openEdit(key){
+  const p = byKey(key);
+  if (!p) return;
+  S.reg = { editKey:p.key, no:String(p.no), name:p.name, kana:p.kana || "",
+            injection:p.injection || "", items:p.items.map(i => i.raw),
+            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"",
+            remarks:p.remarks || "", date:TODAY, msg:"" };
   S.msg = ""; render();
 }
 function syncRegForm(){
   if (!S.reg) return;
   const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
-  ["no","name","kana","injection","free","remarks","date"].forEach(k => {
+  ["no","name","kana","injection","remarks","date",
+   "freeMachine","freeMachineText","freeSide","freePart"].forEach(k => {
     const v = g("reg-" + k); if (v !== null) S.reg[k] = v;
   });
 }
 async function registerPatient(){
   syncRegForm();
   const r = S.reg;
+  const editing = r.editKey !== null && r.editKey !== undefined;
   const no = parseInt(r.no, 10);
   const fail = m => { r.msg = m; render(); };
   if (!no || no <= 0) return fail("IDを数字で入力してください");
   if (!r.name.trim()) return fail("名前を入力してください");
-  if (PATIENTS.some(p => p.no === no))
+  if (!editing && PATIENTS.some(p => p.no === no))
     return fail("ID " + no + " はすでに登録されています。別のIDを入力してください");
   const base = { patient_no:no, name:r.name.trim(), kana:r.kana.trim(),
                  injection:r.injection || "" };
@@ -470,39 +530,68 @@ async function registerPatient(){
              device_code:it.device, plain_name:it.plain, is_stopped:it.stopped };
   });
   if (DEMO){
-    PATIENTS.push({ key:String(no), no, name:base.name, kana:base.kana,
-      injection:base.injection, remarks:r.remarks.trim(), registered_on:r.date,
-      items:r.items.map((raw,i)=>({ id:no+"-"+i, ...parseLine(raw) })) });
-    PATIENTS.sort((a,b) => a.no - b.no);
+    if (editing){
+      const p = byKey(r.editKey);
+      Object.assign(p, { name:base.name, kana:base.kana, injection:base.injection,
+        remarks:r.remarks.trim(), registered_on:r.date,
+        items:r.items.map((raw,i)=>({ id:no+"-"+i, ...parseLine(raw) })) });
+      delete S.sel[p.key];
+    } else {
+      PATIENTS.push({ key:String(no), no, name:base.name, kana:base.kana,
+        injection:base.injection, remarks:r.remarks.trim(), registered_on:r.date,
+        items:r.items.map((raw,i)=>({ id:no+"-"+i, ...parseLine(raw) })) });
+      PATIENTS.sort((a,b) => a.no - b.no);
+    }
     S.reg = null; S.listQ = String(no);
-    S.msg = "登録しました（デモのため保存はされません）"; S.msgOk = true;
+    S.msg = (editing ? "更新しました" : "登録しました") + "（デモのため保存はされません）";
+    S.msgOk = true;
     render(); return;
   }
   try{
     let note = "";
-    let res = await sb.from("pt_patients")
-      .insert({ ...base, remarks:r.remarks.trim(), registered_on:r.date || null })
-      .select().single();
-    if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204"
-        || /remarks|registered_on/.test(res.error.message || ""))){
-      // 追加SQL未実行: 備考・登録日なしで登録する
-      res = await sb.from("pt_patients").insert(base).select().single();
-      note = "（備考・登録日は未保存です。追加SQLを実行すると保存できるようになります）";
+    const isMissingCol = e => e && (e.code === "42703" || e.code === "PGRST204"
+      || /remarks|registered_on/.test(e.message || ""));
+    let patientId;
+    if (editing){
+      patientId = r.editKey;
+      let res = await sb.from("pt_patients")
+        .update({ name:base.name, kana:base.kana, injection:base.injection,
+                  remarks:r.remarks.trim(), registered_on:r.date || null })
+        .eq("id", patientId);
+      if (isMissingCol(res.error)){
+        res = await sb.from("pt_patients")
+          .update({ name:base.name, kana:base.kana, injection:base.injection })
+          .eq("id", patientId);
+        note = "（備考・登録日は未保存です。追加SQLを実行すると保存できるようになります）";
+      }
+      if (res.error) throw res.error;
+      const del = await sb.from("pt_prescription_items").delete().eq("patient_id", patientId);
+      if (del.error) throw del.error;
+    } else {
+      let res = await sb.from("pt_patients")
+        .insert({ ...base, remarks:r.remarks.trim(), registered_on:r.date || null })
+        .select().single();
+      if (isMissingCol(res.error)){
+        res = await sb.from("pt_patients").insert(base).select().single();
+        note = "（備考・登録日は未保存です。追加SQLを実行すると保存できるようになります）";
+      }
+      if (res.error){
+        if (res.error.code === "23505")
+          return fail("ID " + no + " はすでに登録されています。別のIDを入力してください");
+        throw res.error;
+      }
+      patientId = res.data.id;
     }
-    if (res.error){
-      if (res.error.code === "23505")
-        return fail("ID " + no + " はすでに登録されています。別のIDを入力してください");
-      throw res.error;
-    }
-    const rows = itemRows(res.data.id);
+    const rows = itemRows(patientId);
     if (rows.length){
       const { error } = await sb.from("pt_prescription_items").insert(rows);
-      if (error) throw new Error("患者は登録できましたが処方の保存に失敗しました: " + error.message);
+      if (error) throw new Error("処方の保存に失敗しました: " + error.message);
     }
+    delete S.sel[patientId];
     await loadPatients();
     S.reg = null; S.listQ = String(no);
-    S.msg = "登録しました" + note; S.msgOk = true;
-  }catch(e){ r.msg = "登録に失敗しました: " + e.message; }
+    S.msg = (editing ? "更新しました" : "登録しました") + note; S.msgOk = true;
+  }catch(e){ r.msg = (editing ? "更新" : "登録") + "に失敗しました: " + e.message; }
   render();
 }
 
@@ -772,18 +861,30 @@ function render(){
             `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
           <td>${esc(p.remarks || "")}</td>
           <td>${esc(p.registered_on || "")}</td>
-          <td>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</td></tr>`;
+          <td>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</td>
+          <td><button class="smallbtn sub2" data-edit="${esc(p.key)}">編集</button></td></tr>`;
       }).join("");
       let regHtml = "";
       if (S.reg){
         const r = S.reg;
-        const cands = prescriptionCandidates();
+        const editing = r.editKey !== null && r.editKey !== undefined;
+        const machines = machineList();
+        const machHtml = machines.map(m => {
+          const chips = machineChips(m);
+          if (!chips.length && m === "その他") return "";
+          return `<div class="mach-row"><div class="mach-name">${esc(m)}</div>
+            <div class="chips">${chips.map(raw =>
+              `<button type="button" class="chip ${r.items.includes(raw) ? "on" : ""}"
+                data-reg-cand="${esc(raw)}">${esc(m === "その他" || m === "牽引" ? raw : raw.slice(m.length))}</button>`).join("")}
+            </div></div>`;
+        }).join("");
         regHtml = `<div class="reg-panel">
-          <div class="head"><h3>新規登録</h3>
+          <div class="head"><h3>${editing ? "患者編集" : "新規登録"}</h3>
             <button class="smallbtn sub2" id="reg-close">閉じる</button></div>
           <div class="reg-grid">
             <div><label>ID（患者ID）</label>
-              <input type="text" id="reg-no" inputmode="numeric" placeholder="例：12345" value="${esc(r.no)}"></div>
+              <input type="text" id="reg-no" inputmode="numeric" placeholder="例：12345"
+                value="${esc(r.no)}" ${editing ? "disabled" : ""}></div>
             <div><label>登録・更新日</label>
               <input type="date" id="reg-date" value="${esc(r.date)}"></div>
             <div><label>名前</label>
@@ -799,25 +900,38 @@ function render(){
             <div><label>備考</label>
               <input type="text" id="reg-remarks" placeholder="自由記載" value="${esc(r.remarks)}"></div>
           </div>
-          <label>処方内容（候補をクリックして選択）</label>
-          <div class="cand-box"><div class="chips" style="margin:0">
-            ${cands.length ? cands.map(raw =>
-              `<button type="button" class="chip ${r.items.includes(raw) ? "on" : ""}"
-                data-reg-cand="${esc(raw)}">${esc(raw)}</button>`).join("")
-              : `<span class="empty">候補がありません。自由記載で追加してください</span>`}
-          </div></div>
-          <label>処方内容を自由記載で追加</label>
-          <div class="free-row">
-            <input type="text" id="reg-free" placeholder="例：KT右膝" value="${esc(r.free)}">
+          <label>処方内容（機械ごとに部位をクリックして選択）</label>
+          <div class="cand-box" style="max-height:340px">${machHtml}</div>
+          <label>処方内容を自由記載で追加（機械・左右・部位）</label>
+          <div class="free-grid">
+            <div><label>機械</label>
+              <select id="reg-freeMachine">
+                <option value="">（機械なし＝その他）</option>
+                ${machines.filter(m => m !== "その他").map(m =>
+                  `<option value="${esc(m)}" ${r.freeMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
+              </select>
+              <input type="text" id="reg-freeMachineText" placeholder="新しい機械名（自由記載）"
+                value="${esc(r.freeMachineText)}" style="margin-top:6px"></div>
+            <div><label>左右</label>
+              <input type="text" id="reg-freeSide" list="side-list" placeholder="右・左・両など"
+                value="${esc(r.freeSide)}">
+              <datalist id="side-list"><option value="右"></option><option value="左"></option>
+                <option value="両"></option></datalist></div>
+            <div><label>部位</label>
+              <input type="text" id="reg-freePart" list="part-list" placeholder="頚・腰・肩…／牽引は腰20kgなど"
+                value="${esc(r.freePart)}">
+              <datalist id="part-list">${[...BODY_PARTS, ...TRACTION].map(v =>
+                `<option value="${esc(v)}"></option>`).join("")}</datalist></div>
             <button class="smallbtn" id="reg-free-add">追加</button>
           </div>
+          <div class="note">新しい機械名で追加すると、次回からその機械の行が候補一覧に出ます。</div>
           <label>選択中の処方（${r.items.length}件）</label>
           <div class="chips">
             ${r.items.length ? r.items.map((raw, i) =>
               `<button type="button" class="chip on" data-reg-del="${i}">${esc(raw)} ✕</button>`).join("")
               : `<span class="empty">まだ選択されていません</span>`}
           </div>
-          <button class="btn" id="reg-save">登録する</button>
+          <button class="btn" id="reg-save">${editing ? "更新する" : "登録する"}</button>
           <div class="msg">${esc(r.msg)}</div>
         </div>`;
       }
@@ -833,7 +947,7 @@ function render(){
         <div class="note">全${PATIENTS.length}名中 ${match.length}名が該当${match.length > shown.length
           ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
         <div class="tblwrap" style="margin-top:8px"><table>
-          <tr><th>NO.</th><th>氏名</th><th>カナ</th><th>注射</th><th>処方内容</th><th>備考</th><th>登録・更新日</th><th>状態</th></tr>${rows}
+          <tr><th>NO.</th><th>氏名</th><th>カナ</th><th>注射</th><th>処方内容</th><th>備考</th><th>登録・更新日</th><th>状態</th><th></th></tr>${rows}
         </table></div>
       </div>`;
 
@@ -977,12 +1091,19 @@ function render(){
     S.reg.items.splice(parseInt(b.dataset.regDel, 10), 1);
     render();
   });
+  app.querySelectorAll("[data-edit]").forEach(b =>
+    b.onclick = () => openEdit(b.dataset.edit));
   const regFreeAdd = document.getElementById("reg-free-add");
   if (regFreeAdd) regFreeAdd.onclick = () => {
     syncRegForm();
-    const v = S.reg.free.trim();
-    if (v && !S.reg.items.includes(v)) S.reg.items.push(v);
-    S.reg.free = "";
+    const r = S.reg;
+    const machine = r.freeMachineText.trim() || r.freeMachine;
+    const part = r.freePart.trim();
+    if (!machine && !part){ r.msg = "機械か部位を入力してください"; render(); return; }
+    const raw = machine === "牽引" ? part
+      : machine + r.freeSide.trim() + part;
+    if (raw && !r.items.includes(raw)) r.items.push(raw);
+    r.freeMachineText = ""; r.freeSide = ""; r.freePart = ""; r.msg = "";
     render();
   };
   const regSave = document.getElementById("reg-save");
