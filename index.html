@@ -212,6 +212,25 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .menu-more{display:flex;justify-content:flex-end;margin-top:10px}
   .menu-more .pt-cta{margin-top:0;text-decoration:none}
   @media(max-width:420px){.menu-cols{gap:9px}.stamp svg{width:46px;height:46px}}
+
+  /* 患者側：ミント背景テーマ（承認済みイメージ） */
+  body{background:linear-gradient(180deg,#d8f3e3,#b2e6cd) fixed !important}
+  body:not(.admin-white){--ink:#122a24;--muted:#46695f;--accent:#10966e;--accent-dark:#0b7555;--line:#b9ddca;--soft:#e1f5eb;color:var(--ink)}
+  body:not(.admin-white) .hero{color:#122a24}
+  body:not(.admin-white) .hero-en,body:not(.admin-white) .hero-sub{color:#46695f}
+  body:not(.admin-white) .card,body:not(.admin-white) .stat{background:rgba(255,255,255,.84);border-color:rgba(255,255,255,.7);border-radius:22px;box-shadow:0 2px 10px rgba(18,90,66,.08)}
+  body:not(.admin-white) .mypage{background:rgba(255,255,255,.84);border-color:rgba(255,255,255,.7);border-radius:24px;box-shadow:0 2px 10px rgba(18,90,66,.08)}
+  body:not(.admin-white) .mp-btn{background:#10966e;border-radius:18px}
+  body:not(.admin-white) .pt-card{background:rgba(255,255,255,.88);color:#122a24;border-radius:22px;box-shadow:0 2px 10px rgba(18,90,66,.10)}
+  body:not(.admin-white) .pt-kicker{color:#10966e}
+  body:not(.admin-white) .pt-sub{color:#46695f}
+  body:not(.admin-white) .pt-cta{background:#e1f5eb;color:#0b7555}
+  body:not(.admin-white) .menu-more .pt-cta{background:#10966e;color:#fff}
+  body:not(.admin-white) .link-item{background:rgba(255,255,255,.84);border-color:rgba(255,255,255,.7);border-radius:20px;color:#122a24}
+  body:not(.admin-white) .foot{color:#46695f}
+  body:not(.admin-white) .stamp,body:not(.admin-white) .stamp-empty{background:rgba(255,255,255,.75)}
+  body:not(.admin-white) .stamp.on{background:#fde8e8}
+  body.admin-white{background:#fff !important}
 </style>
 </head>
 <body>
@@ -821,7 +840,7 @@ function render(){
       <div class="hero-msg">毎日少しずつ体にいい習慣を</div>
       <div class="hero-sub">皆様の健やかな日常をサポートします</div>
     </div>
-    ${TODAY < "2027-01-04" ? `<div style="background:#fff;color:#222;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px;line-height:1.6">📢 年末年始休診のお知らせ：12月27日（日）〜1月3日（日）は休診です。1月4日（月）から通常診療いたします。</div>` : ""}
+    ${TODAY < "2027-01-04" ? `<div style="background:rgba(255,255,255,.88);color:#122a24;border-radius:16px;padding:10px 14px;margin-bottom:12px;font-size:13px;line-height:1.6">📢 年末年始休診のお知らせ：12月27日（日）〜1月3日（日）は休診です。1月4日（月）から通常診療いたします。</div>` : ""}
     <div class="mypage">
       <div class="mp-flex">
         <div class="mp-left">
