@@ -1106,15 +1106,16 @@ function render(){
               <input type="text" id="reg-freeMachineText" placeholder="新しい機械名（自由記載）"
                 value="${esc(r.freeMachineText)}" style="margin-top:6px"></div>
             <div><label>左右</label>
-              <input type="text" id="reg-freeSide" list="side-list" placeholder="右・左・両など"
-                value="${esc(r.freeSide)}">
-              <datalist id="side-list"><option value="右"></option><option value="左"></option>
-                <option value="両"></option></datalist></div>
+              <select id="reg-freeSide">
+                ${["右","左","両",""].map(v =>
+                  `<option value="${v}" ${r.freeSide === v ? "selected" : ""}>${v || "なし"}</option>`).join("")}
+              </select></div>
             <div><label>部位</label>
-              <input type="text" id="reg-freePart" list="part-list" placeholder="頚・腰・肩…／牽引は腰20kgなど"
-                value="${esc(r.freePart)}">
-              <datalist id="part-list">${[...BODY_PARTS, ...TRACTION].map(v =>
-                `<option value="${esc(v)}"></option>`).join("")}</datalist></div>
+              <select id="reg-freePart">
+                <option value="">（部位なし）</option>
+                ${["頭","頚","肩","肘","手","腰","股","膝","足","手指","足指",...TRACTION].map(v =>
+                  `<option value="${esc(v)}" ${r.freePart === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
+              </select></div>
             <button class="smallbtn" id="reg-free-add">追加</button>
           </div>
           <div class="note">新しい機械名で追加すると、次回からその機械の行が候補一覧に出ます。</div>
