@@ -168,6 +168,11 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .free-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end}
   @media(max-width:640px){.free-grid{grid-template-columns:1fr 1fr}.mach-name{width:72px}}
   .free-row button{flex:none}
+  .rx-toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;
+    background:#fff;border:1.5px solid var(--line);border-radius:11px;padding:12px 14px;
+    font-weight:900;font-size:15px;cursor:pointer;margin:14px 0 8px;text-align:left}
+  .rx-predict{margin-top:2px}
+  .add-panel{border:1px solid var(--line);border-radius:11px;padding:12px;background:#fff;margin-bottom:8px}
 
   .link-row{display:flex;flex-wrap:nowrap;gap:8px;margin-bottom:12px}
   .link-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;
@@ -572,7 +577,7 @@ function machineChips(machine){
 }
 function openRegister(){
   S.reg = { editKey:null, no:"", name:"", kana:"", injection:"", items:[],
-            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", rxQ:"", rxMachine:"KT", rxSide:"", rxPart:"腰",
+            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", rxMachine:"", rxSide:"", rxPart:"", showList:false, showAdd:false,
             remarks:"", date:TODAY, msg:"" };
   S.msg = ""; render();
 }
@@ -581,7 +586,7 @@ function openEdit(key){
   if (!p) return;
   S.reg = { editKey:p.key, no:String(p.no), name:p.name, kana:p.kana || "",
             injection:p.injection || "", items:dedupeRaws(p.items.map(i => i.raw)),
-            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", rxQ:"", rxMachine:"KT", rxSide:"", rxPart:"腰",
+            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", rxMachine:"", rxSide:"", rxPart:"", showList:false, showAdd:false,
             remarks:p.remarks || "", date:TODAY, msg:"" };
   S.msg = ""; render();
 }
@@ -589,8 +594,8 @@ function syncRegForm(){
   if (!S.reg) return;
   const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
   ["no","name","kana","injection","remarks","date",
-   "freeMachine","freeMachineText","freeSide","freePart",
-   "rxQ","rxMachine","rxSide","rxPart"].forEach(k => {
+   "freeMachine","freeMachineText","freeSide","freePart","freeText",
+   "rxMachine","rxSide","rxPart"].forEach(k => {
     const v = g("reg-" + k); if (v !== null) S.reg[k] = v;
   });
 }
@@ -1031,24 +1036,55 @@ function render(){
         const r = S.reg;
         const editing = r.editKey !== null && r.editKey !== undefined;
         const machines = machineList();
-        const rxQ = (r.rxQ || "").trim();
-        const rxQl = rxQ.toLowerCase();
+        const PARTS11 = ["頭","頚","肩","肘","手","腰","股","膝","足","手指","足指"];
         const machHtml = machines.map(m => {
-          let chips = machineChips(m);
-          if (rxQ){
-            const machHit = m.toLowerCase().includes(rxQl);
-            if (!machHit) chips = chips.filter(raw => raw.toLowerCase().includes(rxQl));
-            if (!chips.length) return "";
-          }
+          const chips = machineChips(m);
           if (!chips.length && m === "その他") return "";
           return `<div class="mach-row"><div class="mach-name">${esc(m)}</div>
             <div class="chips">${chips.map(raw =>
-              `<button type="button" class="chip ${r.items.includes(raw) ? "on" : ""}"
+              `<button type="button" class="chip ${r.items.some(x => normRaw(x) === normRaw(raw)) ? "on" : ""}"
                 data-reg-cand="${esc(raw)}">${esc(m === "その他" || m === "牽引" ? raw : raw.slice(m.length))}</button>`).join("")}
             </div></div>`;
-        }).join("") || `<div class="empty">「${esc(rxQ)}」に合う処方候補がありません</div>`;
-        const rxParts = r.rxMachine === "牽引" ? TRACTION
-          : ["頚","腰","肩","肘","手","膝","足"];
+        }).join("");
+        // 処方内容検索：機器名→右・左・なし→部位 の順に選ぶと予測一覧が絞り込まれる
+        const rxParts = r.rxMachine === "牽引" ? TRACTION : PARTS11;
+        const sideOf = raw => { const m = String(raw).match(/(右|左|両)(?=[頭頚肩肘手腰股膝足])/); return m ? m[1] : ""; };
+        const predict = (() => {
+          if (!r.rxMachine) return null;
+          const freq = {};
+          PATIENTS.forEach(pp => pp.items.forEach(i => {
+            const raw = (i.raw || "").trim();
+            if (raw) freq[raw] = (freq[raw] || 0) + 1;
+          }));
+          let list = Object.entries(freq).sort((a,b) => b[1] - a[1]).map(([raw]) => raw)
+            .filter(raw => machineOf(raw) === r.rxMachine);
+          if (r.rxSide){
+            const want = r.rxSide === "なし" ? "" : r.rxSide;
+            list = list.filter(raw => sideOf(raw) === want ||
+              (r.rxPart && ["頭","頚","腰"].includes(r.rxPart)));
+          }
+          if (r.rxPart){
+            list = list.filter(raw => r.rxMachine === "牽引"
+              ? normRaw(raw) === normRaw(r.rxPart) : raw.includes(r.rxPart));
+          }
+          // 組み合わせ候補（既存に無くても選べる）
+          const combos = [];
+          if (r.rxMachine === "牽引"){
+            (r.rxPart ? [r.rxPart] : TRACTION).forEach(v => combos.push(v));
+          } else {
+            const sides = r.rxSide ? [r.rxSide === "なし" ? "" : r.rxSide] : ["", "右", "左", "両"];
+            (r.rxPart ? [r.rxPart] : PARTS11).forEach(part =>
+              sides.forEach(sd => combos.push(r.rxMachine +
+                (["頭","頚","腰"].includes(part) ? "" : sd) + part)));
+          }
+          return dedupeRaws([...list, ...combos]).slice(0, 60);
+        })();
+        const predictHtml = predict === null
+          ? `<div class="note">機器名を選ぶと、下に予測一覧が表示されます。右・左・なし、部位を選ぶとさらに絞り込まれます。</div>`
+          : `<div class="note">予測一覧（${predict.length}件。クリックで追加／もう一度で解除）</div>
+             <div class="cand-box rx-predict"><div class="chips" style="margin:0">${predict.length
+               ? predict.map(raw => `<button type="button" class="chip ${r.items.some(x => normRaw(x) === normRaw(raw)) ? "on" : ""}" data-reg-cand="${esc(raw)}">${esc(raw)}</button>`).join("")
+               : `<span class="empty">該当する候補がありません</span>`}</div></div>`;
         regHtml = `<div class="reg-panel">
           <div class="head"><h3>${editing ? "患者編集" : "新規登録"}</h3>
             <button class="smallbtn sub2" id="reg-close">閉じる</button></div>
@@ -1071,31 +1107,36 @@ function render(){
             <div><label>備考</label>
               <input type="text" id="reg-remarks" placeholder="自由記載" value="${esc(r.remarks)}"></div>
           </div>
-          <label>処方内容検索（機器名で絞り込み。例：KT、牽引、HP）</label>
-          <input type="text" id="reg-rxQ" placeholder="機器名・処方で検索" value="${esc(r.rxQ || "")}">
-          <div class="rx-search-grid">
+          <label>処方内容検索（機器名 → 右・左・なし → 部位 の順に選択）</label>
+          <div class="rx-search-grid" style="grid-template-columns:1fr 1fr 1fr">
             <div><label>機器名</label>
               <select id="reg-rxMachine">
+                <option value="" ${!r.rxMachine ? "selected" : ""}>（機器名を選択）</option>
                 ${machines.filter(m => m !== "その他").map(m =>
                   `<option value="${esc(m)}" ${r.rxMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
               </select></div>
             <div><label>右・左・なし</label>
-              <select id="reg-rxSide">
-                <option value="" ${!r.rxSide ? "selected" : ""}>なし</option>
-                <option value="右" ${r.rxSide === "右" ? "selected" : ""}>右</option>
-                <option value="左" ${r.rxSide === "左" ? "selected" : ""}>左</option>
-                <option value="両" ${r.rxSide === "両" ? "selected" : ""}>両</option>
+              <select id="reg-rxSide" ${r.rxMachine === "牽引" ? "disabled" : ""}>
+                <option value="" ${!r.rxSide ? "selected" : ""}>（選択）</option>
+                ${["右","左","両","なし"].map(v =>
+                  `<option value="${v}" ${r.rxSide === v ? "selected" : ""}>${v}</option>`).join("")}
               </select></div>
             <div><label>部位${r.rxMachine === "牽引" ? "（牽引は腰・頚＋kg）" : ""}</label>
               <select id="reg-rxPart">
+                <option value="" ${!r.rxPart ? "selected" : ""}>（部位を選択）</option>
                 ${rxParts.map(v =>
                   `<option value="${esc(v)}" ${r.rxPart === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
               </select></div>
-            <button class="smallbtn" id="reg-rx-add">追加</button>
           </div>
-          <label>処方内容（機械ごとに部位をクリックして選択）</label>
-          <div class="cand-box" style="max-height:340px">${machHtml}</div>
-          <label>処方内容を自由記載で追加（機械・左右・部位）</label>
+          ${predictHtml}
+          <button type="button" class="rx-toggle" id="reg-list-toggle">
+            <span>処方一覧</span><span>${r.showList ? "▾" : "クリックで全部表示 ▸"}</span></button>
+          ${r.showList ? `<div class="cand-box" style="max-height:340px">${machHtml}</div>
+          <button type="button" class="smallbtn sub2" id="reg-list-close" style="margin-top:8px">表を閉じる</button>` : ""}
+          <button type="button" class="rx-toggle" id="reg-add-toggle">
+            <span>処方内容の追加</span><span>${r.showAdd ? "▾" : "クリックで追加画面を表示 ▸"}</span></button>
+          ${r.showAdd ? `<div class="add-panel">
+          <label>機械・左右・部位を選択して追加</label>
           <div class="free-grid">
             <div><label>機械</label>
               <select id="reg-freeMachine">
@@ -1118,7 +1159,14 @@ function render(){
               </select></div>
             <button class="smallbtn" id="reg-free-add">追加</button>
           </div>
-          <div class="note">新しい機械名で追加すると、次回からその機械の行が候補一覧に出ます。</div>
+          <div class="note">新しい機械名で追加すると、次回からその機械が候補に出ます。追加した内容は下の選択中の処方と処方一覧に自動で反映されます。</div>
+          <label>自由記載（その他）で追加</label>
+          <div class="free-row">
+            <input type="text" id="reg-freeText" placeholder="例：上記より2ヶ所、姿勢の注意など"
+              value="${esc(r.freeText || "")}">
+            <button class="smallbtn" id="reg-freeText-add">追加</button>
+          </div>
+          </div>` : ""}
           <label>選択中の処方（${r.items.length}件）</label>
           <div class="chips">
             ${r.items.length ? r.items.map((raw, i) =>
@@ -1300,27 +1348,30 @@ function render(){
   });
   app.querySelectorAll("[data-edit]").forEach(b =>
     b.onclick = () => openEdit(b.dataset.edit));
-  const regRxQ = document.getElementById("reg-rxQ");
-  if (regRxQ) regRxQ.oninput = () => {
-    syncRegForm(); render();
-    const n = document.getElementById("reg-rxQ");
-    if (n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
-  };
   const regRxMachine = document.getElementById("reg-rxMachine");
   if (regRxMachine) regRxMachine.onchange = () => {
     syncRegForm();
-    if (S.reg.rxMachine === "牽引" && !TRACTION.includes(S.reg.rxPart)) S.reg.rxPart = "腰20kg";
-    if (S.reg.rxMachine !== "牽引" && TRACTION.includes(S.reg.rxPart)) S.reg.rxPart = "腰";
+    if (S.reg.rxMachine === "牽引"){ S.reg.rxSide = ""; if (!TRACTION.includes(S.reg.rxPart)) S.reg.rxPart = ""; }
+    else if (TRACTION.includes(S.reg.rxPart)) S.reg.rxPart = "";
     render();
   };
-  const regRxAdd = document.getElementById("reg-rx-add");
-  if (regRxAdd) regRxAdd.onclick = () => {
+  ["reg-rxSide","reg-rxPart"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.onchange = () => { syncRegForm(); render(); };
+  });
+  const listToggle = document.getElementById("reg-list-toggle");
+  if (listToggle) listToggle.onclick = () => { syncRegForm(); S.reg.showList = !S.reg.showList; render(); };
+  const listClose = document.getElementById("reg-list-close");
+  if (listClose) listClose.onclick = () => { syncRegForm(); S.reg.showList = false; render(); };
+  const addToggle = document.getElementById("reg-add-toggle");
+  if (addToggle) addToggle.onclick = () => { syncRegForm(); S.reg.showAdd = !S.reg.showAdd; render(); };
+  const freeTextAdd = document.getElementById("reg-freeText-add");
+  if (freeTextAdd) freeTextAdd.onclick = () => {
     syncRegForm();
-    const r = S.reg;
-    const raw = r.rxMachine === "牽引" ? r.rxPart
-      : r.rxMachine + (["頚","腰"].includes(r.rxPart) ? "" : r.rxSide) + r.rxPart;
-    if (raw && !r.items.some(x => normRaw(x) === normRaw(raw))) r.items.push(raw);
-    r.msg = ""; render();
+    const raw = (S.reg.freeText || "").trim();
+    if (!raw){ S.reg.msg = "自由記載を入力してください"; render(); return; }
+    if (!S.reg.items.some(x => normRaw(x) === normRaw(raw))) S.reg.items.push(raw);
+    S.reg.freeText = ""; S.reg.msg = ""; render();
   };
   const regFreeAdd = document.getElementById("reg-free-add");
   if (regFreeAdd) regFreeAdd.onclick = () => {
