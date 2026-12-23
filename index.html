@@ -115,14 +115,14 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
     background:#fff;font-weight:900;font-size:16px;cursor:pointer;color:var(--ink)}
   .admin-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
   .work-title{font-size:22px;font-weight:900;text-align:center;margin:6px 0 10px}
-  .work-grid{display:grid;grid-template-columns:1.3fr .85fr;gap:12px;align-items:start}
+  .work-grid{display:grid;grid-template-columns:2fr 1fr;gap:12px;align-items:start}
   .search-card{background:#fff}
   .search-results{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
   .search-results .pcard{background:#fff;box-shadow:none}
   .search-results .pcard:last-child{margin-bottom:0}
   .card-btns{display:flex;gap:8px;flex:none}
   .finish-btn{background:var(--accent);color:#fff;border-color:var(--accent)}
-  @media(max-width:900px){.work-grid{grid-template-columns:1fr}}
+  @media(max-width:900px){.work-grid{grid-template-columns:2fr 1fr;gap:8px}.done-name{font-size:14px;padding:8px 6px}}
   .col-title{font-size:15px;font-weight:900;margin:2px 2px 8px}
   .pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
   .pcard.clickable{cursor:pointer}
@@ -138,7 +138,7 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .tag.act{background:var(--accent)}
   .done-name{width:100%;text-align:left;background:#fff;border:1px solid var(--line);
     border-radius:11px;padding:11px 12px;font-weight:800;cursor:pointer;margin-bottom:8px;
-    font-size:15px;color:var(--ink)}
+    font-size:14px;color:var(--ink)}
   /* 患者一覧：新規登録 */
   select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;
     font-size:16px;background:#fff;color:var(--ink);font-family:inherit}
