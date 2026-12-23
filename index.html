@@ -245,6 +245,22 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   .today-list .chip{font-size:9.5px;padding:5px 8px}
   .today-list .smallbtn{font-size:10px;padding:5px 9px}
   .today-list .empty{font-size:11px}
+  .admin-tabs button .tab-main{display:block;font-size:17px;font-weight:900;letter-spacing:.06em;margin-top:1px}
+  @media(max-width:640px){.admin-tabs button .tab-ja{font-size:12px}.admin-tabs button .tab-en{font-size:8px;letter-spacing:.08em}.admin-tabs button .tab-main{font-size:14px}}
+  .hist-row{display:flex;gap:10px;align-items:baseline;padding:9px 4px;border-bottom:1px solid var(--line);font-size:14px;flex-wrap:wrap}
+  .hist-row:last-child{border-bottom:none}
+  .hist-time{font-weight:900;flex:none;width:52px}
+  .hist-id{color:var(--muted);flex:none;min-width:64px}
+  .hist-name{font-weight:800;flex:none}
+  .hist-items{flex:1;min-width:160px}
+  .ana-controls{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end}
+  @media(max-width:760px){.ana-controls{grid-template-columns:1fr 1fr}}
+  .ana-flex{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+  .ana-legend{flex:1;min-width:260px}
+  .ana-legend table{width:100%;border-collapse:collapse;font-size:14px}
+  .ana-legend th,.ana-legend td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+  .ana-legend th:first-child,.ana-legend td:first-child{text-align:left}
+  .ana-dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px}
 </style>
 </head>
 <body>
@@ -350,7 +366,11 @@ let S = {
   screen:"top",        // top / patient / pass / admin
   pid:"", pname:"", me:null, msg:"", msgOk:false,
   email:"", q:"", listQ:"", date:TODAY,
-  adminTab:"work",     // work=実務 / list=患者一覧 / settings=設定
+  adminTab:"work",     // work=Main / history=履歴 / list=患者一覧 / analysis=分析 / settings=設定
+  histDate:TODAY, histRows:null, histLoadedFor:"", histLoading:false, histError:"",
+  anaMode:"month", anaMonth:TODAY.slice(0,7),
+  anaFrom:TODAY.slice(0,8)+"01", anaTo:TODAY,
+  anaRows:null, anaLoadedKey:"", anaLoading:false, anaError:"",
   openDone:{}, openVisit:"", stampMonth:TODAY.slice(0,7),         // 終了一覧で実施内容を開いている患者
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
@@ -532,7 +552,8 @@ async function finishPatient(key){
   const chosen = dedupeByRaw(p.items.filter(i => (S.sel[key] || []).includes(i.id) && !i.stopped), i => i.raw);
   if (DEMO){
     S.log = S.log.filter(x => !(x.date === S.date && x.no === p.no));
-    S.log.push({ date:S.date, no:p.no,
+    S.log.push({ date:S.date, no:p.no, ts:Date.now(),
+                 time:new Date().toTimeString().slice(0,5),
                  dev:chosen.map(i => i.device), raws:chosen.map(i => i.raw) });
     S.visits[key] = { status:"done", ts:nextTs(),
                       items:chosen.map(i => ({device:i.device, raw:i.raw})) };
@@ -788,6 +809,146 @@ async function importExcel(file){
 /* ============================================================
    描画
    ============================================================ */
+
+/* ============================================================
+   履歴・分析（終了した来院のみ）
+   ============================================================ */
+function fmtTime(ts){
+  if (!ts) return "—";
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+}
+/* 実施内容1件 → 分析上の機器分類（複合は複数返る） */
+function analysisCats(rawText, deviceCode){
+  const raw = normRaw(rawText).replace(/※.*$/, "");
+  const dev = String(deviceCode || (raw ? parseLine(raw).device : ""));
+  if (/^HP頚\d+(?:\.\d+)?(?:kg|㎏)/i.test(raw) || dev === "HP・頸牽引")
+    return ["ホットパック", "頚牽引"];
+  if (/^(頚|頸)\d+(?:\.\d+)?(?:kg|㎏)/i.test(raw) || dev === "頸牽引" || /頚牽引|頸牽引/.test(raw))
+    return ["頚牽引"];
+  if (/^(腰|股)\d+(?:\.\d+)?(?:kg|㎏)/i.test(raw) || dev === "腰牽引" || /腰牽引|股牽引/.test(raw))
+    return ["腰牽引"];   // 股の牽引は腰に分類
+  if (dev === "KT" || dev === "AT" || /^(KT|AT)/.test(raw)) return ["カイネタイザー"];
+  if (dev === "SC" || dev === "TK" || /^(SC|TK)/.test(raw)) return ["カイネタイザーNB"];
+  if (dev === "PC" || /^PC/.test(raw)) return ["PC"];
+  if (dev === "HP" || /^HP/.test(raw)) return ["ホットパック"];
+  if (dev === "WB" || /^WB/.test(raw)) return ["ウォーターベッド"];
+  if (dev === "アクセラス" || /^アクセラス/.test(raw)) return ["アクセラス"];
+  if (dev === "ビサルモ" || /^(ﾋﾞｻﾙﾓ|ビサルモ)/.test(raw)) return ["ビサルモ"];
+  if (/超音波/.test(raw)) return ["超音波治療"];
+  return ["その他"];
+}
+/* visits: [{items:[{raw,device}]}] → 機器ごとの回数・人数（来院単位） */
+function aggregateAnalysis(visits){
+  const map = {};
+  let total = 0;
+  (visits || []).forEach(v => {
+    const items = dedupeByRaw(v.items || [], i => i.raw);
+    const catsThisVisit = new Set();
+    items.forEach(i => analysisCats(i.raw, i.device).forEach(c => {
+      (map[c] ||= { name:c, count:0, people:0 }).count++;
+      total++;
+      catsThisVisit.add(c);
+    }));
+    catsThisVisit.forEach(c => map[c].people++);
+  });
+  const rows = Object.values(map).sort((a,b) => b.count - a.count || a.name.localeCompare(b.name,"ja"));
+  rows.forEach(r => r.pct = total ? r.count / total * 100 : 0);
+  return { rows, total, visits:(visits || []).length };
+}
+const ANA_COLORS = ["#10966e","#e8a13a","#3a7bd5","#d95f5f","#7a5fb5","#0e9594",
+                    "#c26d3d","#5b8c5a","#b5497d","#6b7c8d","#a3a380","#44546a"];
+function pieSvg(rows, total){
+  if (!total || !rows.length) return "";
+  const cx = 110, cy = 110, r = 100;
+  if (rows.length === 1)
+    return `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="機器使用割合の円グラフ"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${ANA_COLORS[0]}"/><text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">100%</text></svg>`;
+  let a0 = -Math.PI / 2, paths = "";
+  rows.forEach((row, i) => {
+    const frac = row.count / total, a1 = a0 + frac * Math.PI * 2;
+    const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
+    const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+    paths += `<path d="M${cx},${cy} L${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 ${frac > .5 ? 1 : 0} 1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${ANA_COLORS[i % ANA_COLORS.length]}" stroke="#fff" stroke-width="2"><title>${esc(row.name)} ${row.pct.toFixed(1)}%</title></path>`;
+    if (frac >= .06){
+      const am = (a0 + a1) / 2;
+      paths += `<text x="${(cx + r*.62*Math.cos(am)).toFixed(1)}" y="${(cy + r*.62*Math.sin(am)+5).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${row.pct.toFixed(1)}%</text>`;
+    }
+    a0 = a1;
+  });
+  return `<svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="機器使用割合の円グラフ">${paths}</svg>`;
+}
+/* 指定期間の終了済み来院＋実施内容を取得（Mainの当日データとは別に保持） */
+async function fetchDoneVisits(from, to){
+  if (DEMO){
+    const perDate = {};
+    return S.log.filter(x => x.date >= from && x.date <= to).map(x => {
+      const idx = (perDate[x.date] = (perDate[x.date] || 0) + 1) - 1;
+      const p = PATIENTS.find(q => q.no === x.no);
+      const ts = x.ts || Date.parse(x.date + "T09:00:00") + idx * 20 * 60000;
+      return { date:x.date, ts, time:x.time || fmtTime(ts),
+               no:x.no, name:p ? p.name : "", patientKey:p ? p.key : String(x.no),
+               items:dedupeRaws(x.raws || []).map(raw => ({ raw, device:parseLine(raw).device })) };
+    }).sort((a,b) => a.date.localeCompare(b.date) || a.ts - b.ts);
+  }
+  const visits = []; const page = 1000;
+  for (let f = 0; ; f += page){
+    const { data, error } = await sb.from("pt_visits")
+      .select("id,patient_id,visit_date,status,updated_at")
+      .eq("status", "done").gte("visit_date", from).lte("visit_date", to)
+      .order("visit_date").order("updated_at").range(f, f + page - 1);
+    if (error) throw error;
+    visits.push(...data);
+    if (data.length < page) break;
+  }
+  const itemsByVisit = {};
+  const ids = visits.map(v => v.id);
+  for (let i = 0; i < ids.length; i += 200){
+    const chunk = ids.slice(i, i + 200);
+    for (let f = 0; ; f += page){
+      const { data, error } = await sb.from("pt_visit_items")
+        .select("visit_id,device_code,raw_text").in("visit_id", chunk)
+        .range(f, f + page - 1);
+      if (error) throw error;
+      data.forEach(it => (itemsByVisit[it.visit_id] ||= [])
+        .push({ raw:it.raw_text, device:it.device_code }));
+      if (data.length < page) break;
+    }
+  }
+  return visits.map(v => {
+    const p = byKey(v.patient_id);
+    const ts = Date.parse(v.updated_at) || 0;
+    return { date:v.visit_date, ts, time:fmtTime(ts),
+             no:p ? p.no : "—", name:p ? p.name : "（患者情報なし）",
+             patientKey:v.patient_id,
+             items:dedupeByRaw(itemsByVisit[v.id] || [], x => x.raw) };
+  }).sort((a,b) => a.date.localeCompare(b.date) || a.ts - b.ts);
+}
+async function ensureHistory(){
+  if (S.histLoading || S.histLoadedFor === S.histDate) return;
+  S.histLoading = true; S.histError = "";
+  try{ S.histRows = await fetchDoneVisits(S.histDate, S.histDate); S.histLoadedFor = S.histDate; }
+  catch(e){ S.histError = "履歴の読み込みに失敗しました: " + (e.message || e); S.histRows = null; }
+  S.histLoading = false; render();
+}
+function anaRange(){
+  if (S.anaMode === "month"){
+    const [y, m] = S.anaMonth.split("-").map(Number);
+    const last = new Date(y, m, 0).getDate();
+    return [S.anaMonth + "-01", S.anaMonth + "-" + String(last).padStart(2,"0")];
+  }
+  return [S.anaFrom, S.anaTo];
+}
+async function ensureAnalysis(){
+  const [from, to] = anaRange();
+  const key = from + ".." + to;
+  if (S.anaLoading || S.anaLoadedKey === key) return;
+  if (!from || !to || from > to){ S.anaError = "期間の指定を確認してください（開始日〜終了日）"; S.anaRows = null; return; }
+  S.anaLoading = true; S.anaError = "";
+  try{ S.anaRows = await fetchDoneVisits(from, to); S.anaLoadedKey = key; }
+  catch(e){ S.anaError = "分析データの読み込みに失敗しました: " + (e.message || e); S.anaRows = null; }
+  S.anaLoading = false; render();
+}
+
 function dayStats(){
   // 選択日の実施者数と機器使用頻度
   let entries = [];
@@ -1230,6 +1391,59 @@ function render(){
         </table></div>
       </div>`;
 
+    } else if (S.adminTab === "history"){
+      if (S.histLoadedFor !== S.histDate && !S.histLoading) setTimeout(ensureHistory, 0);
+      const rows = (S.histRows || []).slice().sort((a,b) => a.ts - b.ts);
+      body = `<div class="card">
+        <label>日付を選んで来院履歴を見る（終了した方のみ・終了時刻順）</label>
+        <input type="date" id="hist-date" value="${esc(S.histDate)}" style="max-width:240px">
+        ${S.histError ? `<div class="msg">${esc(S.histError)}</div>` : ""}
+        <div class="note" style="margin-top:8px">${esc(S.histDate)} の終了：${S.histLoading ? "読み込み中…" : rows.length + "名"}</div>
+        <div style="margin-top:6px">
+        ${S.histLoading ? `<div class="empty">読み込み中…</div>`
+          : rows.length ? rows.map(r => `<div class="hist-row">
+              <span class="hist-time">${esc(r.time)}</span>
+              <span class="hist-id">ID ${esc(r.no)}</span>
+              <span class="hist-name">${esc(r.name)}</span>
+              <span class="hist-items">${r.items.length ? r.items.map(i => esc(i.raw)).join("、") : "（実施内容なし）"}</span>
+            </div>`).join("")
+          : `<div class="empty">この日に終了した患者はいません</div>`}
+        </div>
+      </div>`;
+
+    } else if (S.adminTab === "analysis"){
+      const [aFrom, aTo] = anaRange();
+      const aKey = aFrom + ".." + aTo;
+      if (S.anaLoadedKey !== aKey && !S.anaLoading && aFrom <= aTo) setTimeout(ensureAnalysis, 0);
+      const agg = aggregateAnalysis(S.anaLoadedKey === aKey ? (S.anaRows || []) : []);
+      const legend = agg.rows.length ? `<table>
+          <tr><th>機器</th><th>回数</th><th>人数</th><th>割合</th></tr>
+          ${agg.rows.map((r, i) => `<tr>
+            <td><span class="ana-dot" style="background:${ANA_COLORS[i % ANA_COLORS.length]}"></span>${esc(r.name)}</td>
+            <td>${r.count}回</td><td>${r.people}人</td><td>${r.pct.toFixed(1)}%</td></tr>`).join("")}
+          <tr><td><b>合計</b></td><td><b>${agg.total}回</b></td><td></td><td><b>100%</b></td></tr>
+        </table>` : `<div class="empty">この期間の実績はありません</div>`;
+      body = `<div class="card">
+        <div class="ana-controls">
+          <div><label>表示方法</label>
+            <select id="ana-mode">
+              <option value="month" ${S.anaMode === "month" ? "selected" : ""}>月ごと</option>
+              <option value="range" ${S.anaMode === "range" ? "selected" : ""}>期間を指定</option>
+            </select></div>
+          ${S.anaMode === "month"
+            ? `<div><label>月</label><input type="month" id="ana-month" value="${esc(S.anaMonth)}"></div><div></div>`
+            : `<div><label>開始日</label><input type="date" id="ana-from" value="${esc(S.anaFrom)}"></div>
+               <div><label>終了日</label><input type="date" id="ana-to" value="${esc(S.anaTo)}"></div>`}
+          <button class="smallbtn" id="ana-reload">再読み込み</button>
+        </div>
+        <div class="note" style="margin-top:8px">対象期間：${esc(aFrom)} 〜 ${esc(aTo)}／終了した来院 ${S.anaLoading ? "読み込み中…" : agg.visits + "件"}（実施した内容のみ集計）</div>
+        ${S.anaError ? `<div class="msg">${esc(S.anaError)}</div>` : ""}
+        ${S.anaLoading ? `<div class="empty" style="margin-top:12px">読み込み中…</div>`
+          : `<div class="ana-flex"><div>${pieSvg(agg.rows, agg.total)}</div>
+             <div class="ana-legend">${legend}</div></div>`}
+        <div class="note" style="margin-top:10px">回数：実施内容1件ごとに1回（例：KT腰＋AT両膝＝カイネタイザー2回）。人数：その機器を使った来院ごとの人数（例：KT腰＋KT膝でも1人。期間内に複数回来院した場合は来院ごとに数えます）。割合は回数ベースです。KTとATはカイネタイザー、SCとTKはカイネタイザーNBにまとめ、牽引は頚牽引と腰牽引（股は腰に分類）に分けています。</div>
+      </div>`;
+
     } else { // settings
       const st = dayStats();
       const freqHtml = Object.entries(st.freq).sort((a, b) => b[1] - a[1])
@@ -1259,8 +1473,10 @@ function render(){
     h += `<div class="head"><h3>スタッフ管理画面</h3>
       <button class="smallbtn sub2" data-go="top">トップへ</button></div>
     <div class="admin-tabs">
-      ${[["work","WORK","実務"],["list","PATIENTS","患者一覧"],["settings","SETTINGS","設定"]].map(([t, en, label]) =>
-        `<button class="${S.adminTab === t ? "on" : ""}" data-tab="${t}"><span class="tab-en">${en}</span><span class="tab-ja">${label}</span></button>`).join("")}
+      ${[["work","","Main"],["history","HISTORY","履歴"],["list","PATIENTS","患者一覧"],["analysis","ANALYSIS","分 析"],["settings","SETTINGS","設定"]].map(([t, en, label]) =>
+        `<button class="${S.adminTab === t ? "on" : ""}" data-tab="${t}">${t === "work"
+          ? `<span class="tab-main">Main</span>`
+          : `<span class="tab-en">${en}</span><span class="tab-ja">${label}</span>`}</button>`).join("")}
     </div>
     <div class="msg ${S.msgOk ? "okmsg" : ""}">${esc(S.msg)}</div>
     ${body}`;
@@ -1325,8 +1541,25 @@ function render(){
     n.focus(); n.setSelectionRange(n.value.length, n.value.length);
   };
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
-    S.adminTab = b.dataset.tab; S.msg = ""; render();
+    S.adminTab = b.dataset.tab; S.msg = "";
+    if (S.adminTab === "history") S.histLoadedFor = "";
+    if (S.adminTab === "analysis") S.anaLoadedKey = "";
+    render();
   });
+  const histDate = document.getElementById("hist-date");
+  if (histDate) histDate.onchange = () => {
+    S.histDate = histDate.value; S.histLoadedFor = ""; S.histRows = null; render();
+  };
+  const anaMode = document.getElementById("ana-mode");
+  if (anaMode) anaMode.onchange = () => { S.anaMode = anaMode.value; S.anaLoadedKey = ""; render(); };
+  const anaMonth = document.getElementById("ana-month");
+  if (anaMonth) anaMonth.onchange = () => { S.anaMonth = anaMonth.value; S.anaLoadedKey = ""; render(); };
+  const anaFrom = document.getElementById("ana-from");
+  if (anaFrom) anaFrom.onchange = () => { S.anaFrom = anaFrom.value; S.anaLoadedKey = ""; render(); };
+  const anaTo = document.getElementById("ana-to");
+  if (anaTo) anaTo.onchange = () => { S.anaTo = anaTo.value; S.anaLoadedKey = ""; render(); };
+  const anaReload = document.getElementById("ana-reload");
+  if (anaReload) anaReload.onclick = () => { S.anaLoadedKey = ""; render(); };
   app.querySelectorAll("[data-chip]").forEach(c => c.onclick = () => {
     const idx = c.dataset.chip.lastIndexOf(":");
     const key = c.dataset.chip.slice(0, idx), itemId = c.dataset.chip.slice(idx + 1);
