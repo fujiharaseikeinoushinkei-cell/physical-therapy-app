@@ -271,6 +271,15 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
 
   body.admin-white input[type="date"],body.admin-white input[type="month"]{font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;font-size:15px;font-weight:400;color:#5f6b66;letter-spacing:.02em}
   body.admin-white input[type="date"]::-webkit-datetime-edit,body.admin-white input[type="month"]::-webkit-datetime-edit{color:#5f6b66;font-weight:400}
+
+  .ana-controls{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .ana-controls>div{min-width:0}
+  .ana-controls input,.ana-controls select{width:100%;min-width:0;box-sizing:border-box}
+  .ana-flex>div:first-child{flex:0 1 320px;min-width:0}
+  .ana-flex svg{max-width:100%;height:auto;display:block}
+  .ana-legend{flex:1 1 280px;min-width:0;overflow-x:auto}
+  .ana-legend table{min-width:0}
+  @media(max-width:900px){.ana-flex{flex-direction:column}.ana-flex>div:first-child{flex:none;width:min(320px,100%);margin:0 auto}.ana-legend{width:100%}}
 </style>
 </head>
 <body>
