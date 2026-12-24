@@ -1340,6 +1340,7 @@ function render(){
         <div class="rx-sec">処方内容追加</div>
         ${rxAddPanelHtml("rxchg", st, machineList())}
         ${st.msg ? `<div class="msg">${esc(st.msg)}</div>` : ""}
+        <button type="button" class="smallbtn sub2" id="rx-change-close" style="margin-top:8px">閉じる</button>
       </div>`;
     };
     const headHtml = (p, badge) => `<div class="prow1"><b>${esc(p.name)}</b>
@@ -1475,7 +1476,8 @@ function render(){
           </div>
           <button type="button" class="rx-toggle" id="reg-add-toggle">
             <span>処方内容の追加</span><span>${r.showAdd ? "▾" : "クリックで追加画面を表示 ▸"}</span></button>
-          ${r.showAdd ? rxAddPanelHtml("reg", r, machines) : ""}
+          ${r.showAdd ? rxAddPanelHtml("reg", r, machines) +
+            `<button type="button" class="smallbtn sub2" id="reg-add-close" style="margin-top:8px">閉じる</button>` : ""}
           <button type="button" class="rx-toggle" id="reg-list-toggle">
             <span>処方一覧</span><span>${r.showList ? "▾" : "クリックで全部表示 ▸"}</span></button>
           ${r.showList ? `<div class="cand-box" style="max-height:340px">${machHtml}</div>
@@ -1739,6 +1741,10 @@ function render(){
   if (listClose) listClose.onclick = () => { syncRegForm(); S.reg.showList = false; render(); };
   const addToggle = document.getElementById("reg-add-toggle");
   if (addToggle) addToggle.onclick = () => { syncRegForm(); S.reg.showAdd = !S.reg.showAdd; render(); };
+  const addClose = document.getElementById("reg-add-close");
+  if (addClose) addClose.onclick = () => { syncRegForm(); S.reg.showAdd = false; render(); };
+  const rxChangeClose = document.getElementById("rx-change-close");
+  if (rxChangeClose) rxChangeClose.onclick = () => { S.rxChange = null; render(); };
   const freeTextAdd = document.getElementById("reg-freeText-add");
   if (freeTextAdd) freeTextAdd.onclick = () => {
     syncRegForm();
