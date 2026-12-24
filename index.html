@@ -264,6 +264,10 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
 
   .ana-controls input[type="date"],.ana-controls input[type="month"]{font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;font-size:15px;font-weight:400;color:#5f6b66;letter-spacing:.02em}
   .ana-controls input[type="date"]::-webkit-datetime-edit,.ana-controls input[type="month"]::-webkit-datetime-edit{color:#5f6b66;font-weight:400}
+
+  .plist-row td{white-space:nowrap;vertical-align:middle}
+  .plist-rx{white-space:nowrap}
+  .plist-item{display:inline-block;margin-right:12px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1221,15 +1225,12 @@ function render(){
       const shown = match.slice(0, 100);
       const rows = shown.map(p => {
         const st = (S.visits[p.key] || {}).status;
-        return `<tr><td>${p.no}</td>
+        return `<tr class="plist-row"><td>${p.no}</td>
           <td><b>${esc(p.name)}</b></td>
-          <td>${esc(p.kana || "")}</td>
           <td>${p.injection ? esc(p.injection) : "—"}</td>
-          <td>${dedupeByRaw(p.items, i => i.raw).map(i =>
-            `<div style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</div>`).join("")}</td>
+          <td class="plist-rx">${dedupeByRaw(p.items, i => i.raw).map(i =>
+            `<span class="plist-item" style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</span>`).join("")}</td>
           <td>${esc(p.remarks || "")}</td>
-          <td>${esc(p.registered_on || "")}</td>
-          <td>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</td>
           <td><button class="smallbtn sub2" data-edit="${esc(p.key)}">編集</button></td></tr>`;
       }).join("");
       let regHtml = "";
@@ -1287,7 +1288,7 @@ function render(){
                ? predict.map(raw => `<button type="button" class="chip ${r.items.some(x => normRaw(x) === normRaw(raw)) ? "on" : ""}" data-reg-cand="${esc(raw)}">${esc(raw)}</button>`).join("")
                : `<span class="empty">該当する候補がありません</span>`}</div></div>`;
         regHtml = `<div class="reg-panel">
-          <div class="head"><h3>${editing ? "患者編集" : "新規登録"}</h3>
+          <div class="head"><h3>${editing ? "患者編集" : "新規登録"}${editing && (S.visits[r.editKey] || {}).status ? ` <span class="tag ${(S.visits[r.editKey].status === "planned" ? "wait" : S.visits[r.editKey].status === "active" ? "act" : "")}">${statusLabel[S.visits[r.editKey].status]}</span>` : ""}</h3>
             <button class="smallbtn sub2" id="reg-close">閉じる</button></div>
           <div class="reg-grid">
             <div><label>ID（患者ID）</label>
@@ -1390,7 +1391,7 @@ function render(){
         <div class="note">全${PATIENTS.length}名中 ${match.length}名が該当${match.length > shown.length
           ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
         <div class="tblwrap" style="margin-top:8px"><table>
-          <tr><th>NO.</th><th>氏名</th><th>カナ</th><th>注射</th><th>処方内容</th><th>備考</th><th>登録・更新日</th><th>状態</th><th></th></tr>${rows}
+          <tr><th>NO.</th><th>氏名</th><th>注射</th><th>処方内容</th><th>備考</th><th></th></tr>${rows}
         </table></div>
       </div>`;
 
