@@ -438,7 +438,7 @@ let S = {
   anaRows:null, anaLoadedKey:"", anaLoading:false, anaError:"",
   openDone:{}, openVisit:"", stampMonth:TODAY.slice(0,7), openListRow:null, rxChange:null,         // 終了一覧で実施内容を開いている患者
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
-  sel:{},              // patientKey -> [itemId,...] 今日実施する機械
+  sel:{},              // patientKey -> [itemId,...] 今日実施する機器
   log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
   importMsg:"",
   reg:null             // 新規登録フォーム（開いているときだけオブジェクト）
@@ -654,7 +654,7 @@ async function finishPatient(key){
    患者の新規登録（患者一覧）
    ============================================================ */
 const INJECTIONS = ["エル２０","ﾃﾘﾎﾞﾝ","ノイロ","ｴﾙｶﾄﾆﾝ","ﾊﾟﾙｸｽ(点滴)","プラリア"];
-/* 処方内容の機械ごとの統一表示 */
+/* 処方内容の機器ごとの統一表示 */
 const MACHINES = ["KT","AT","SC","TK","PC","HP","牽引","WB","アクセラス","ビサルモ"];
 const BODY_PARTS = ["頚","腰","肩","右肩","左肩","肘","右肘","左肘","手","右手","左手",
                     "膝","右膝","左膝","足","右足","左足"];
@@ -669,7 +669,7 @@ function machineOf(raw){
   return m ? (m[1] || m[2]) : "その他";
 }
 function machineList(){
-  // 固定リスト＋既存処方から抽出した機械（自由記載で追加した機械は次回からここに出る）
+  // 固定リスト＋既存処方から抽出した機器（自由記載で追加した機器は次回からここに出る）
   const extra = [];
   PATIENTS.forEach(p => p.items.forEach(i => {
     const m = machineOf(i.raw);
@@ -730,15 +730,15 @@ function syncRegForm(){
    ============================================================ */
 function rxAddPanelHtml(prefix, st, machines){
   return `<div class="add-panel">
-          <label>機械・左右・部位を選択して追加</label>
+          <label>機器・左右・部位を選択して追加</label>
           <div class="free-grid">
-            <div><label>機械</label>
+            <div><label>機器</label>
               <select id="${prefix}-freeMachine">
-                <option value="">（機械なし＝その他）</option>
+                <option value="">（機器なし＝その他）</option>
                 ${machines.filter(m => m !== "その他").map(m =>
                   `<option value="${esc(m)}" ${st.freeMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
               </select>
-              <input type="text" id="${prefix}-freeMachineText" placeholder="新しい機械名（自由記載）"
+              <input type="text" id="${prefix}-freeMachineText" placeholder="新しい機器名（自由記載）"
                 value="${esc(st.freeMachineText)}" style="margin-top:6px"></div>
             <div><label>左右</label>
               <select id="${prefix}-freeSide">
@@ -753,7 +753,7 @@ function rxAddPanelHtml(prefix, st, machines){
               </select></div>
             <button class="smallbtn" id="${prefix}-free-add">追加</button>
           </div>
-          <div class="note">新しい機械名で追加すると、次回からその機械が候補に出ます。</div>
+          <div class="note">新しい機器名で追加すると、次回からその機器が候補に出ます。</div>
           <label>自由記載（その他）で追加</label>
           <div class="free-row">
             <input type="text" id="${prefix}-freeText" placeholder="例：上記より2ヶ所、姿勢の注意など"
@@ -1571,7 +1571,7 @@ function render(){
         <input type="date" id="date" value="${esc(S.date)}">
         <div class="stats" style="margin-top:10px">
           <div class="stat"><b>${st.people}名</b><span>この日の実施者数</span></div>
-          <div class="stat"><b>${st.total}件</b><span>実施した機械の合計</span></div>
+          <div class="stat"><b>${st.total}件</b><span>実施した機器の合計</span></div>
         </div>
         <div class="sec">物療機器の使用頻度</div><div class="freq">${freqHtml}</div>
       </div>
@@ -1754,7 +1754,7 @@ function render(){
     syncRegForm();
     const r = S.reg;
     const raw = rxAddRawFromForm(r);
-    if (!raw){ r.msg = "機械か部位を入力してください"; render(); return; }
+    if (!raw){ r.msg = "機器か部位を入力してください"; render(); return; }
     if (!r.items.some(x => normRaw(x) === normRaw(raw))) r.items.push(raw);
     r.freeMachineText = ""; r.freeSide = ""; r.freePart = ""; r.msg = "";
     render();
@@ -1779,7 +1779,7 @@ function render(){
   if (rxchgFreeAdd) rxchgFreeAdd.onclick = () => {
     syncRxAddForm("rxchg", S.rxChange);
     const raw = rxAddRawFromForm(S.rxChange);
-    if (!raw){ S.rxChange.msg = "機械か部位を入力してください"; render(); return; }
+    if (!raw){ S.rxChange.msg = "機器か部位を入力してください"; render(); return; }
     S.rxChange.freeMachineText = ""; S.rxChange.freeSide = ""; S.rxChange.freePart = "";
     addPrescriptionMain(S.rxChange.key, raw);
   };
