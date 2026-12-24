@@ -738,8 +738,7 @@ function rxAddPanelHtml(prefix, st, machines){
                 ${machines.filter(m => m !== "その他").map(m =>
                   `<option value="${esc(m)}" ${st.freeMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
               </select>
-              <input type="text" id="${prefix}-freeMachineText" placeholder="新しい機器名（自由記載）"
-                value="${esc(st.freeMachineText)}" style="margin-top:6px"></div>
+</div>
             <div><label>左右</label>
               <select id="${prefix}-freeSide">
                 ${["右","左","両",""].map(v =>
@@ -753,8 +752,7 @@ function rxAddPanelHtml(prefix, st, machines){
               </select></div>
             <button class="smallbtn" id="${prefix}-free-add">追加</button>
           </div>
-          <div class="note">新しい機器名で追加すると、次回からその機器が候補に出ます。</div>
-          <label>自由記載（その他）で追加</label>
+          <label>注意点</label>
           <div class="free-row">
             <input type="text" id="${prefix}-freeText" placeholder="例：上記より2ヶ所、姿勢の注意など"
               value="${esc(st.freeText || "")}">
