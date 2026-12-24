@@ -1477,7 +1477,7 @@ function render(){
     h += `<div class="head"><h3>スタッフ管理画面</h3>
       <button class="smallbtn sub2" data-go="top">トップへ</button></div>
     <div class="admin-tabs">
-      ${[["work","","Main"],["history","HISTORY","履歴"],["list","PATIENTS","患者一覧"],["analysis","ANALYSIS","分 析"],["settings","SETTINGS","設定"]].map(([t, en, label]) =>
+      ${[["work","","Main"],["history","HISTORY","履 歴"],["list","PATIENTS","患者一覧"],["analysis","ANALYSIS","分 析"],["settings","SETTINGS","設 定"]].map(([t, en, label]) =>
         `<button class="${S.adminTab === t ? "on" : ""}" data-tab="${t}">${t === "work"
           ? `<span class="tab-main">Main</span>`
           : `<span class="tab-en">${en}</span><span class="tab-ja">${label}</span>`}</button>`).join("")}
