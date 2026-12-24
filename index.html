@@ -313,6 +313,18 @@ body{background:linear-gradient(180deg,#7ea3cc,#6f97c4) fixed !important}
   @keyframes snowFall{0%{transform:translate(0,-4vh)}25%{transform:translate(var(--sway),26vh)}50%{transform:translate(calc(var(--sway) * -1),52vh)}75%{transform:translate(var(--sway),78vh)}100%{transform:translate(0,106vh)}}
   @media(max-width:420px){body.top-bear .hero-name{font-size:19px}body.top-bear .bear-wrap{max-width:270px}}
   @media(prefers-reduced-motion:reduce){body.top-bear .bear-svg,body.top-bear .mp-btn,.snow-layer span{animation:none !important}}
+
+  .plist-row{cursor:pointer}
+  .plist-row:hover td{background:#f4faf7}
+  .plist-detail td{background:#f8fcfa;white-space:normal}
+  .plist-detail-grid{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;font-size:14px}
+  .plist-detail-grid b{color:var(--muted);font-size:12px;margin-right:6px}
+  .rx-change{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px;cursor:default}
+  .rx-change .rx-sec{font-weight:900;font-size:12px;margin:8px 0 2px}
+  .rx-change .chip.end-sel{background:#c0392b;border-color:#c0392b;color:#fff}
+  .rx-change select,.rx-change input{font-size:14px;padding:9px}
+  .rx-change .free-grid{grid-template-columns:1fr 1fr 1fr auto}
+  @media(max-width:640px){.rx-change .free-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -338,7 +350,8 @@ const TODAY = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD（日本時�
 /* ---------- 略語 → 患者向け表示 ---------- */
 function parseLine(rawText){
   const raw = String(rawText || "").trim();
-  const stopped = /OFF/i.test(raw);
+  const ended = /終了\s*$/.test(raw);   // 処方変更で終了した処方（患者一覧では「KT腰終了」表示）
+  const stopped = /OFF/i.test(raw) || ended;
   let device = "その他", plain = raw;
   let m;
   if ((m = raw.match(/^HP頚\s*(\d+(?:\.\d+)?)\s*(?:kg|㎏)/i))) {
@@ -367,7 +380,7 @@ function parseLine(rawText){
     const rest = raw.replace(/^アクセラス/, "").replace(/※.*$/, "").trim();
     plain = "アクセラス" + (rest ? "・" + rest : "");
   }
-  return { raw, device, plain, stopped };
+  return { raw, device, plain, stopped, ended };
 }
 
 /* 氏名+カナ連結（物療シートF列）を分ける。末尾のカタカナ列をカナとみなす */
@@ -423,7 +436,7 @@ let S = {
   anaMode:"month", anaMonth:TODAY.slice(0,7),
   anaFrom:TODAY.slice(0,8)+"01", anaTo:TODAY,
   anaRows:null, anaLoadedKey:"", anaLoading:false, anaError:"",
-  openDone:{}, openVisit:"", stampMonth:TODAY.slice(0,7),         // 終了一覧で実施内容を開いている患者
+  openDone:{}, openVisit:"", stampMonth:TODAY.slice(0,7), openListRow:null, rxChange:null,         // 終了一覧で実施内容を開いている患者
   visits:{},           // patientKey -> {id,status,items:[{device,raw}]}
   sel:{},              // patientKey -> [itemId,...] 今日実施する機械
   log:[],              // デモ用実施記録 {date,no,dev:[device,...],raws:[...]}
@@ -493,7 +506,8 @@ async function loadPatients(){
     "id,patient_id,sort_order,raw_text,device_code,plain_name,is_stopped", "sort_order");
   const byPatient = {};
   items.forEach(i => { (byPatient[i.patient_id] ||= []).push({
-    id:i.id, raw:i.raw_text, device:i.device_code, plain:i.plain_name, stopped:i.is_stopped }); });
+    id:i.id, raw:i.raw_text, device:i.device_code, plain:i.plain_name, stopped:i.is_stopped,
+    ended:/終了\s*$/.test(i.raw_text || "") }); });
   PATIENTS = patients.map(p => ({
     key:p.id, no:p.patient_no, name:p.name, kana:p.kana, injection:p.injection,
     remarks:p.remarks || "", registered_on:p.registered_on || "",
@@ -673,7 +687,7 @@ function machineChips(machine){
     const freq = {};
     PATIENTS.forEach(p => p.items.forEach(i => {
       const raw = (i.raw || "").trim();
-      if (raw && machineOf(raw) === "その他") freq[raw] = (freq[raw] || 0) + 1;
+      if (raw && !i.ended && machineOf(raw) === "その他") freq[raw] = (freq[raw] || 0) + 1;
     }));
     const list = dedupeRaws(Object.entries(freq).sort((a,b) => b[1] - a[1]).map(([raw]) => raw)).slice(0, 40);
     // 選択中だがどの行のチップにも無いもの（原文保持のため）もその他に出す
@@ -687,7 +701,7 @@ function machineChips(machine){
 }
 function openRegister(){
   S.reg = { editKey:null, no:"", name:"", kana:"", injection:"", items:[],
-            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", rxMachine:"", rxSide:"", rxPart:"", showList:false, showAdd:false,
+            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", showList:false, showAdd:false,
             remarks:"", date:TODAY, msg:"" };
   S.msg = ""; render();
 }
@@ -696,19 +710,124 @@ function openEdit(key){
   if (!p) return;
   S.reg = { editKey:p.key, no:String(p.no), name:p.name, kana:p.kana || "",
             injection:p.injection || "", items:dedupeRaws(p.items.map(i => i.raw)),
-            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", rxMachine:"", rxSide:"", rxPart:"", showList:false, showAdd:false,
+            freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", showList:false, showAdd:false,
             remarks:p.remarks || "", date:TODAY, msg:"" };
   S.msg = ""; render();
 }
 function syncRegForm(){
   if (!S.reg) return;
   const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
-  ["no","name","kana","injection","remarks","date",
-   "freeMachine","freeMachineText","freeSide","freePart","freeText",
-   "rxMachine","rxSide","rxPart"].forEach(k => {
+  ["no","name","kana","injection","remarks","date"].forEach(k => {
     const v = g("reg-" + k); if (v !== null) S.reg[k] = v;
   });
+  syncRxAddForm("reg", S.reg);
 }
+
+/* ============================================================
+   処方変更（Main）：処方の終了・追加
+   終了した処方は削除せず raw_text に「終了」を付けて is_stopped=true で保存。
+   Mainのチップには出ず、患者一覧では「KT腰終了」と表示される。
+   ============================================================ */
+function rxAddPanelHtml(prefix, st, machines){
+  return `<div class="add-panel">
+          <label>機械・左右・部位を選択して追加</label>
+          <div class="free-grid">
+            <div><label>機械</label>
+              <select id="${prefix}-freeMachine">
+                <option value="">（機械なし＝その他）</option>
+                ${machines.filter(m => m !== "その他").map(m =>
+                  `<option value="${esc(m)}" ${st.freeMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
+              </select>
+              <input type="text" id="${prefix}-freeMachineText" placeholder="新しい機械名（自由記載）"
+                value="${esc(st.freeMachineText)}" style="margin-top:6px"></div>
+            <div><label>左右</label>
+              <select id="${prefix}-freeSide">
+                ${["右","左","両",""].map(v =>
+                  `<option value="${v}" ${st.freeSide === v ? "selected" : ""}>${v || "なし"}</option>`).join("")}
+              </select></div>
+            <div><label>部位</label>
+              <select id="${prefix}-freePart">
+                <option value="">（部位なし）</option>
+                ${["頭","頚","肩","肘","手","腰","股","膝","足","手指","足指",...TRACTION].map(v =>
+                  `<option value="${esc(v)}" ${st.freePart === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
+              </select></div>
+            <button class="smallbtn" id="${prefix}-free-add">追加</button>
+          </div>
+          <div class="note">新しい機械名で追加すると、次回からその機械が候補に出ます。</div>
+          <label>自由記載（その他）で追加</label>
+          <div class="free-row">
+            <input type="text" id="${prefix}-freeText" placeholder="例：上記より2ヶ所、姿勢の注意など"
+              value="${esc(st.freeText || "")}">
+            <button class="smallbtn" id="${prefix}-freeText-add">追加</button>
+          </div>
+          </div>`;
+}
+function syncRxAddForm(prefix, st){
+  if (!st) return;
+  const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
+  ["freeMachine","freeMachineText","freeSide","freePart","freeText"].forEach(k => {
+    const v = g(prefix + "-" + k); if (v !== null) st[k] = v;
+  });
+}
+function rxAddRawFromForm(st){
+  const machine = (st.freeMachineText || "").trim() || st.freeMachine;
+  const part = (st.freePart || "").trim();
+  if (!machine && !part) return null;
+  return machine === "牽引" ? part : machine + (st.freeSide || "").trim() + part;
+}
+function openRxChange(key){
+  if (S.rxChange && S.rxChange.key === key){ S.rxChange = null; render(); return; }
+  S.rxChange = { key, endSel:[], freeMachine:"", freeMachineText:"", freeSide:"", freePart:"", freeText:"", msg:"" };
+  render();
+  setTimeout(() => { const el = document.getElementById("rx-change-panel");
+    if (el) el.scrollIntoView({ behavior:"smooth", block:"nearest" }); }, 0);
+}
+async function endPrescriptions(key){
+  const p = byKey(key); const st = S.rxChange;
+  if (!p || !st || !st.endSel.length) return;
+  const targets = p.items.filter(i => !i.ended && st.endSel.includes(normRaw(i.raw)));
+  if (DEMO){
+    targets.forEach(i => { i.raw = i.raw.trim() + "終了"; i.stopped = true; i.ended = true; });
+    S.sel[key] = (S.sel[key] || []).filter(id => !targets.some(i => i.id === id));
+    st.endSel = []; st.msg = "処方を終了しました（デモのため保存はされません）";
+    render(); return;
+  }
+  try{
+    for (const i of targets){
+      const { error } = await sb.from("pt_prescription_items")
+        .update({ raw_text:i.raw.trim() + "終了", is_stopped:true }).eq("id", i.id);
+      if (error) throw error;
+    }
+    S.sel[key] = (S.sel[key] || []).filter(id => !targets.some(i => String(i.id) === String(id)));
+    await loadPatients();
+    st.endSel = []; st.msg = "処方を終了しました";
+  }catch(e){ st.msg = "保存に失敗しました: " + e.message; }
+  render();
+}
+async function addPrescriptionMain(key, raw){
+  const p = byKey(key); const st = S.rxChange;
+  raw = String(raw || "").trim();
+  if (!p || !st || !raw) return;
+  if (p.items.some(i => !i.ended && normRaw(i.raw) === normRaw(raw))){
+    st.msg = "「" + raw + "」はすでに処方されています"; render(); return;
+  }
+  const it = parseLine(raw);
+  if (DEMO){
+    p.items.push({ id:key + "-rx" + Date.now(), ...it });
+    st.msg = "「" + raw + "」を追加しました（デモのため保存はされません）";
+    render(); return;
+  }
+  try{
+    const { error } = await sb.from("pt_prescription_items").insert({
+      patient_id:key, sort_order:p.items.length, raw_text:it.raw,
+      device_code:it.device, plain_name:it.plain, is_stopped:it.stopped });
+    if (error) throw error;
+    await loadPatients();
+    st.msg = "「" + raw + "」を追加しました";
+  }catch(e){ st.msg = "保存に失敗しました: " + e.message; }
+  render();
+}
+
 async function registerPatient(){
   syncRegForm();
   const r = S.reg;
@@ -1200,7 +1319,7 @@ function render(){
     const matchQ = (p, q) => !q || String(p.no).includes(q)
       || p.name.includes(q) || (p.kana || "").includes(q);
     const chipsHtml = p => {
-      const items = dedupeByRaw(p.items, i => i.raw);
+      const items = dedupeByRaw(p.items.filter(i => !i.ended), i => i.raw);
       return `<div class="chips">` + (items.length ? items.map(i => {
         const on = p.items.some(x => normRaw(x.raw) === normRaw(i.raw)
           && (S.sel[p.key] || []).includes(x.id));
@@ -1208,6 +1327,22 @@ function render(){
         data-chip="${esc(p.key)}:${esc(i.id)}" ${i.stopped ? "disabled" : ""}>${esc(i.raw)}${i.stopped ? "（中止中）" : ""}</button>`;
       }).join("")
       : `<span class="empty">処方なし</span>`) + `</div>`;
+    };
+    const rxChangeHtml = p => {
+      const st = S.rxChange;
+      if (!st || st.key !== p.key) return "";
+      const cur = dedupeByRaw(p.items.filter(i => !i.ended), i => i.raw);
+      return `<div class="rx-change" id="rx-change-panel">
+        <div class="rx-sec">現在の処方内容（終了したいものをクリックで選択）</div>
+        <div class="chips">${cur.length ? cur.map(i =>
+          `<button type="button" class="chip ${st.endSel.includes(normRaw(i.raw)) ? "end-sel" : ""} ${i.stopped ? "off" : ""}"
+            data-rxend="${esc(i.raw)}">${esc(i.raw)}${i.stopped ? "（中止中）" : ""}</button>`).join("")
+          : `<span class="empty">現在の処方はありません</span>`}</div>
+        <button class="smallbtn" id="rx-end-btn" ${st.endSel.length ? "" : "disabled"}>終了</button>
+        <div class="rx-sec">処方内容追加</div>
+        ${rxAddPanelHtml("rxchg", st, machineList())}
+        ${st.msg ? `<div class="msg">${esc(st.msg)}</div>` : ""}
+      </div>`;
     };
     const headHtml = (p, badge) => `<div class="prow1"><b>${esc(p.name)}</b>
       <span class="note">ID ${p.no}</span>
@@ -1244,9 +1379,11 @@ function render(){
           ${headHtml(p, `<span class="tag ${st === "planned" ? "wait" : "act"}">${statusLabel[st]}</span>`)}
           <div class="prow2">${chipsHtml(p)}
             <span class="card-btns">
+              <button class="smallbtn sub2" data-rxchange="${esc(p.key)}">処方変更</button>
               <button class="smallbtn sub2" data-act="remove:${esc(p.key)}">削除</button>
               <button class="smallbtn finish-btn" data-act="finish:${esc(p.key)}">終了</button>
             </span></div>
+          ${rxChangeHtml(p)}
         </div>`;
       }).join("")
         : `<div class="card"><div class="empty">本日の患者一覧に患者はいません</div></div>`;
@@ -1285,13 +1422,21 @@ function render(){
       const shown = match.slice(0, 100);
       const rows = shown.map(p => {
         const st = (S.visits[p.key] || {}).status;
-        return `<tr class="plist-row"><td>${p.no}</td>
+        const open = S.openListRow === p.key;
+        return `<tr class="plist-row" data-plist="${esc(p.key)}"><td>${p.no}</td>
           <td><b>${esc(p.name)}</b></td>
           <td>${p.injection ? esc(p.injection) : "—"}</td>
           <td class="plist-rx">${dedupeByRaw(p.items, i => i.raw).map(i =>
-            `<span class="plist-item" style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped ? ' <span class="tag">中止中</span>' : ""}</span>`).join("")}</td>
-          <td>${esc(p.remarks || "")}</td>
-          <td><button class="smallbtn sub2" data-edit="${esc(p.key)}">編集</button></td></tr>`;
+            `<span class="plist-item" style="${i.stopped ? "opacity:.5" : ""}">${esc(i.raw)}${i.stopped && !i.ended ? ' <span class="tag">中止中</span>' : ""}</span>`).join("")}</td></tr>`
+          + (open ? `<tr class="plist-detail"><td colspan="4">
+            <div class="plist-detail-grid">
+              <span><b>カナ</b>${esc(p.kana || "—")}</span>
+              <span><b>注射</b>${p.injection ? esc(p.injection) : "—"}</span>
+              <span><b>備考</b>${esc(p.remarks || "—")}</span>
+              <span><b>登録・更新日</b>${esc(p.registered_on || "—")}</span>
+              <span><b>状態</b>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</span>
+              <button class="smallbtn sub2" data-edit="${esc(p.key)}">編集</button>
+            </div></td></tr>` : "");
       }).join("");
       let regHtml = "";
       if (S.reg){
@@ -1308,45 +1453,6 @@ function render(){
                 data-reg-cand="${esc(raw)}">${esc(m === "その他" || m === "牽引" ? raw : raw.slice(m.length))}</button>`).join("")}
             </div></div>`;
         }).join("");
-        // 処方内容検索：機器名→右・左・なし→部位 の順に選ぶと予測一覧が絞り込まれる
-        const rxParts = r.rxMachine === "牽引" ? TRACTION : PARTS11;
-        const sideOf = raw => { const m = String(raw).match(/(右|左|両)(?=[頭頚肩肘手腰股膝足])/); return m ? m[1] : ""; };
-        const predict = (() => {
-          if (!r.rxMachine) return null;
-          const freq = {};
-          PATIENTS.forEach(pp => pp.items.forEach(i => {
-            const raw = (i.raw || "").trim();
-            if (raw) freq[raw] = (freq[raw] || 0) + 1;
-          }));
-          let list = Object.entries(freq).sort((a,b) => b[1] - a[1]).map(([raw]) => raw)
-            .filter(raw => machineOf(raw) === r.rxMachine);
-          if (r.rxSide){
-            const want = r.rxSide === "なし" ? "" : r.rxSide;
-            list = list.filter(raw => sideOf(raw) === want ||
-              (r.rxPart && ["頭","頚","腰"].includes(r.rxPart)));
-          }
-          if (r.rxPart){
-            list = list.filter(raw => r.rxMachine === "牽引"
-              ? normRaw(raw) === normRaw(r.rxPart) : raw.includes(r.rxPart));
-          }
-          // 組み合わせ候補（既存に無くても選べる）
-          const combos = [];
-          if (r.rxMachine === "牽引"){
-            (r.rxPart ? [r.rxPart] : TRACTION).forEach(v => combos.push(v));
-          } else {
-            const sides = r.rxSide ? [r.rxSide === "なし" ? "" : r.rxSide] : ["", "右", "左", "両"];
-            (r.rxPart ? [r.rxPart] : PARTS11).forEach(part =>
-              sides.forEach(sd => combos.push(r.rxMachine +
-                (["頭","頚","腰"].includes(part) ? "" : sd) + part)));
-          }
-          return dedupeRaws([...list, ...combos]).slice(0, 60);
-        })();
-        const predictHtml = predict === null
-          ? `<div class="note">機器名を選ぶと、下に予測一覧が表示されます。右・左・なし、部位を選ぶとさらに絞り込まれます。</div>`
-          : `<div class="note">予測一覧（${predict.length}件。クリックで追加／もう一度で解除）</div>
-             <div class="cand-box rx-predict"><div class="chips" style="margin:0">${predict.length
-               ? predict.map(raw => `<button type="button" class="chip ${r.items.some(x => normRaw(x) === normRaw(raw)) ? "on" : ""}" data-reg-cand="${esc(raw)}">${esc(raw)}</button>`).join("")
-               : `<span class="empty">該当する候補がありません</span>`}</div></div>`;
         regHtml = `<div class="reg-panel">
           <div class="head"><h3>${editing ? "患者編集" : "新規登録"}${editing && (S.visits[r.editKey] || {}).status ? ` <span class="tag ${(S.visits[r.editKey].status === "planned" ? "wait" : S.visits[r.editKey].status === "active" ? "act" : "")}">${statusLabel[S.visits[r.editKey].status]}</span>` : ""}</h3>
             <button class="smallbtn sub2" id="reg-close">閉じる</button></div>
@@ -1369,66 +1475,13 @@ function render(){
             <div><label>備考</label>
               <input type="text" id="reg-remarks" placeholder="自由記載" value="${esc(r.remarks)}"></div>
           </div>
-          <label>処方内容検索（機器名 → 右・左・なし → 部位 の順に選択）</label>
-          <div class="rx-search-grid" style="grid-template-columns:1fr 1fr 1fr">
-            <div><label>機器名</label>
-              <select id="reg-rxMachine">
-                <option value="" ${!r.rxMachine ? "selected" : ""}>（機器名を選択）</option>
-                ${machines.filter(m => m !== "その他").map(m =>
-                  `<option value="${esc(m)}" ${r.rxMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
-              </select></div>
-            <div><label>右・左・なし</label>
-              <select id="reg-rxSide" ${r.rxMachine === "牽引" ? "disabled" : ""}>
-                <option value="" ${!r.rxSide ? "selected" : ""}>（選択）</option>
-                ${["右","左","両","なし"].map(v =>
-                  `<option value="${v}" ${r.rxSide === v ? "selected" : ""}>${v}</option>`).join("")}
-              </select></div>
-            <div><label>部位${r.rxMachine === "牽引" ? "（牽引は腰・頚＋kg）" : ""}</label>
-              <select id="reg-rxPart">
-                <option value="" ${!r.rxPart ? "selected" : ""}>（部位を選択）</option>
-                ${rxParts.map(v =>
-                  `<option value="${esc(v)}" ${r.rxPart === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
-              </select></div>
-          </div>
-          ${predictHtml}
+          <button type="button" class="rx-toggle" id="reg-add-toggle">
+            <span>処方内容の追加</span><span>${r.showAdd ? "▾" : "クリックで追加画面を表示 ▸"}</span></button>
+          ${r.showAdd ? rxAddPanelHtml("reg", r, machines) : ""}
           <button type="button" class="rx-toggle" id="reg-list-toggle">
             <span>処方一覧</span><span>${r.showList ? "▾" : "クリックで全部表示 ▸"}</span></button>
           ${r.showList ? `<div class="cand-box" style="max-height:340px">${machHtml}</div>
           <button type="button" class="smallbtn sub2" id="reg-list-close" style="margin-top:8px">表を閉じる</button>` : ""}
-          <button type="button" class="rx-toggle" id="reg-add-toggle">
-            <span>処方内容の追加</span><span>${r.showAdd ? "▾" : "クリックで追加画面を表示 ▸"}</span></button>
-          ${r.showAdd ? `<div class="add-panel">
-          <label>機械・左右・部位を選択して追加</label>
-          <div class="free-grid">
-            <div><label>機械</label>
-              <select id="reg-freeMachine">
-                <option value="">（機械なし＝その他）</option>
-                ${machines.filter(m => m !== "その他").map(m =>
-                  `<option value="${esc(m)}" ${r.freeMachine === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
-              </select>
-              <input type="text" id="reg-freeMachineText" placeholder="新しい機械名（自由記載）"
-                value="${esc(r.freeMachineText)}" style="margin-top:6px"></div>
-            <div><label>左右</label>
-              <select id="reg-freeSide">
-                ${["右","左","両",""].map(v =>
-                  `<option value="${v}" ${r.freeSide === v ? "selected" : ""}>${v || "なし"}</option>`).join("")}
-              </select></div>
-            <div><label>部位</label>
-              <select id="reg-freePart">
-                <option value="">（部位なし）</option>
-                ${["頭","頚","肩","肘","手","腰","股","膝","足","手指","足指",...TRACTION].map(v =>
-                  `<option value="${esc(v)}" ${r.freePart === v ? "selected" : ""}>${esc(v)}</option>`).join("")}
-              </select></div>
-            <button class="smallbtn" id="reg-free-add">追加</button>
-          </div>
-          <div class="note">新しい機械名で追加すると、次回からその機械が候補に出ます。追加した内容は下の選択中の処方と処方一覧に自動で反映されます。</div>
-          <label>自由記載（その他）で追加</label>
-          <div class="free-row">
-            <input type="text" id="reg-freeText" placeholder="例：上記より2ヶ所、姿勢の注意など"
-              value="${esc(r.freeText || "")}">
-            <button class="smallbtn" id="reg-freeText-add">追加</button>
-          </div>
-          </div>` : ""}
           <label>選択中の処方（${r.items.length}件）</label>
           <div class="chips">
             ${r.items.length ? r.items.map((raw, i) =>
@@ -1451,7 +1504,7 @@ function render(){
         <div class="note">全${PATIENTS.length}名中 ${match.length}名が該当${match.length > shown.length
           ? `（先頭${shown.length}名を表示。検索で絞り込んでください）` : ""}</div>
         <div class="tblwrap" style="margin-top:8px"><table>
-          <tr><th>NO.</th><th>氏名</th><th>注射</th><th>処方内容</th><th>備考</th><th></th></tr>${rows}
+          <tr><th>NO.</th><th>氏名</th><th>注射</th><th>処方内容</th></tr>${rows}
         </table></div>
       </div>`;
 
@@ -1641,7 +1694,7 @@ function render(){
   app.querySelectorAll("[data-wait]").forEach(b =>
     b.onclick = () => movePatient(b.dataset.wait, "planned"));
   app.querySelectorAll("[data-advance]").forEach(card => card.onclick = e => {
-    if (e.target.closest("[data-chip],[data-act]")) return; // チップ・小ボタンは遷移させない
+    if (e.target.closest("[data-chip],[data-act],[data-rxchange],.rx-change")) return; // チップ・小ボタン・処方変更は遷移させない
     const key = card.dataset.advance;
     const st = (S.visits[key] || {}).status;
     if (st === "planned") movePatient(key, "active");
@@ -1682,17 +1735,6 @@ function render(){
   });
   app.querySelectorAll("[data-edit]").forEach(b =>
     b.onclick = () => openEdit(b.dataset.edit));
-  const regRxMachine = document.getElementById("reg-rxMachine");
-  if (regRxMachine) regRxMachine.onchange = () => {
-    syncRegForm();
-    if (S.reg.rxMachine === "牽引"){ S.reg.rxSide = ""; if (!TRACTION.includes(S.reg.rxPart)) S.reg.rxPart = ""; }
-    else if (TRACTION.includes(S.reg.rxPart)) S.reg.rxPart = "";
-    render();
-  };
-  ["reg-rxSide","reg-rxPart"].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.onchange = () => { syncRegForm(); render(); };
-  });
   const listToggle = document.getElementById("reg-list-toggle");
   if (listToggle) listToggle.onclick = () => { syncRegForm(); S.reg.showList = !S.reg.showList; render(); };
   const listClose = document.getElementById("reg-list-close");
@@ -1711,14 +1753,43 @@ function render(){
   if (regFreeAdd) regFreeAdd.onclick = () => {
     syncRegForm();
     const r = S.reg;
-    const machine = r.freeMachineText.trim() || r.freeMachine;
-    const part = r.freePart.trim();
-    if (!machine && !part){ r.msg = "機械か部位を入力してください"; render(); return; }
-    const raw = machine === "牽引" ? part
-      : machine + r.freeSide.trim() + part;
-    if (raw && !r.items.some(x => normRaw(x) === normRaw(raw))) r.items.push(raw);
+    const raw = rxAddRawFromForm(r);
+    if (!raw){ r.msg = "機械か部位を入力してください"; render(); return; }
+    if (!r.items.some(x => normRaw(x) === normRaw(raw))) r.items.push(raw);
     r.freeMachineText = ""; r.freeSide = ""; r.freePart = ""; r.msg = "";
     render();
+  };
+  app.querySelectorAll("[data-plist]").forEach(row => row.onclick = e => {
+    if (e.target.closest("[data-edit]")) return;
+    const key = row.dataset.plist;
+    S.openListRow = S.openListRow === key ? null : key;
+    render();
+  });
+  app.querySelectorAll("[data-rxchange]").forEach(b => b.onclick = () => openRxChange(b.dataset.rxchange));
+  app.querySelectorAll("[data-rxend]").forEach(b => b.onclick = () => {
+    syncRxAddForm("rxchg", S.rxChange);
+    const k = normRaw(b.dataset.rxend);
+    S.rxChange.endSel = S.rxChange.endSel.includes(k)
+      ? S.rxChange.endSel.filter(x => x !== k) : [...S.rxChange.endSel, k];
+    render();
+  });
+  const rxEndBtn = document.getElementById("rx-end-btn");
+  if (rxEndBtn) rxEndBtn.onclick = () => { syncRxAddForm("rxchg", S.rxChange); endPrescriptions(S.rxChange.key); };
+  const rxchgFreeAdd = document.getElementById("rxchg-free-add");
+  if (rxchgFreeAdd) rxchgFreeAdd.onclick = () => {
+    syncRxAddForm("rxchg", S.rxChange);
+    const raw = rxAddRawFromForm(S.rxChange);
+    if (!raw){ S.rxChange.msg = "機械か部位を入力してください"; render(); return; }
+    S.rxChange.freeMachineText = ""; S.rxChange.freeSide = ""; S.rxChange.freePart = "";
+    addPrescriptionMain(S.rxChange.key, raw);
+  };
+  const rxchgFreeTextAdd = document.getElementById("rxchg-freeText-add");
+  if (rxchgFreeTextAdd) rxchgFreeTextAdd.onclick = () => {
+    syncRxAddForm("rxchg", S.rxChange);
+    const raw = (S.rxChange.freeText || "").trim();
+    if (!raw){ S.rxChange.msg = "自由記載を入力してください"; render(); return; }
+    S.rxChange.freeText = "";
+    addPrescriptionMain(S.rxChange.key, raw);
   };
   const regSave = document.getElementById("reg-save");
   if (regSave) regSave.onclick = () => registerPatient();
