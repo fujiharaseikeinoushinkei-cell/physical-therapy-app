@@ -1439,7 +1439,6 @@ function render(){
               <span><b>注射</b>${p.injection ? esc(p.injection) : "—"}</span>
               <span><b>備考</b>${esc(p.remarks || "—")}</span>
               <span><b>登録・更新日</b>${esc(p.registered_on || "—")}</span>
-              <span><b>状態</b>${st ? `<span class="tag ${st === "planned" ? "wait" : st === "active" ? "act" : ""}">${statusLabel[st]}</span>` : "—"}</span>
               <button class="smallbtn sub2" data-edit="${esc(p.key)}">編集</button>
             </div></td></tr>` : "");
       }).join("");
@@ -1459,7 +1458,7 @@ function render(){
             </div></div>`;
         }).join("");
         regHtml = `<div class="reg-panel">
-          <div class="head"><h3>${editing ? "患者編集" : "新規登録"}${editing && (S.visits[r.editKey] || {}).status ? ` <span class="tag ${(S.visits[r.editKey].status === "planned" ? "wait" : S.visits[r.editKey].status === "active" ? "act" : "")}">${statusLabel[S.visits[r.editKey].status]}</span>` : ""}</h3>
+          <div class="head"><h3>${editing ? "患者編集" : "新規登録"}</h3>
             <button class="smallbtn sub2" id="reg-close">閉じる</button></div>
           <div class="reg-grid">
             <div><label>ID（患者ID）</label>
